@@ -26,7 +26,6 @@ export function bodyMap({ sex = 'm', side = 'front', highlight = { primary: [], 
   const H = HEIGHTS[size] || HEIGHTS.md;
   const svg = svgEl('svg', { role: 'img', focusable: 'false' });
   svg.style.display = 'block';
-  svg.style.height = H + 'px';
   svg.style.maxWidth = '100%';
   svg.style.overflow = 'visible';
   const wrap = document.createElement('div');
@@ -57,7 +56,7 @@ export function bodyMap({ sex = 'm', side = 'front', highlight = { primary: [], 
       const n = nodes[slug];
       n.style.fill = c.fb ? c.fb : c.fill;
       n.style.fillOpacity = c.fb ? c.fbOp : 1;
-      if (c.fb && window.CSS && CSS.supports('fill', c.fill)) { n.style.fill = c.fill; n.style.fillOpacity = 1; }
+      if (c.fb && window.CSS && CSS.supports('fill', 'color-mix(in srgb, red 50%, blue)')) { n.style.fill = c.fill; n.style.fillOpacity = 1; }
     }
     const p = state.hl.primary.map(s => NAMES[s]).filter(Boolean);
     const s2 = state.hl.secondary.map(s => NAMES[s]).filter(Boolean);
@@ -78,7 +77,11 @@ export function bodyMap({ sex = 'm', side = 'front', highlight = { primary: [], 
     const d = g[state.side];
     const [vx, vy, vw, vh] = d.vb.split(' ').map(Number);
     svg.setAttribute('viewBox', d.vb);
-    svg.style.width = (H * vw / vh) + 'px';
+    // escala común (referencia 1448 de alto) para que frente y espalda se vean del mismo tamaño
+    const k = H / 1448;
+    svg.style.width = (vw * k) + 'px';
+    svg.style.height = 'auto';
+    svg.style.aspectRatio = vw + ' / ' + vh;
     svg.replaceChildren();
     nodes = {};
     svg.appendChild(svgEl('path', { d: d.outline, fill: C_SIL }));

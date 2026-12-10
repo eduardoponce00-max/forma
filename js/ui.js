@@ -143,6 +143,7 @@ export function stepper({ value, step = 1, min = 0, max = 9999, unit = '', onCha
 }
 
 /* ---------- Hojas inferiores ---------- */
+let sheetCount = 0;
 export function sheet({ title, content, actions } = {}) {
   const panel = h('div', { class: 'sheet-panel', role: 'dialog', 'aria-modal': 'true' });
   const backdrop = h('div', { class: 'sheet-backdrop' }, panel);
@@ -151,6 +152,7 @@ export function sheet({ title, content, actions } = {}) {
     close() {
       if (closed) return;
       closed = true;
+      if (--sheetCount <= 0) { sheetCount = 0; document.documentElement.style.overflow = ''; }
       backdrop.classList.remove('open');
       panel.style.transform = '';
       setTimeout(() => backdrop.remove(), 320);
@@ -190,6 +192,8 @@ export function sheet({ title, content, actions } = {}) {
   });
 
   document.body.appendChild(backdrop);
+  sheetCount++;
+  document.documentElement.style.overflow = 'hidden';
   requestAnimationFrame(() => requestAnimationFrame(() => backdrop.classList.add('open')));
   return api;
 }
@@ -236,13 +240,30 @@ export function speak(text) {
 }
 
 let actx = null;
+function getCtx() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  actx = actx || new AC();
+  if (actx.state === 'suspended') { try { actx.resume(); } catch (e) { /* noop */ } }
+  return actx;
+}
+
+// iOS: el audio y la voz solo se habilitan dentro de un gesto del usuario.
+document.addEventListener('pointerdown', () => {
+  try { getCtx(); } catch (e) { /* noop */ }
+  try {
+    if ('speechSynthesis' in window) {
+      const u = new SpeechSynthesisUtterance('');
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    }
+  } catch (e) { /* noop */ }
+}, { once: true, capture: true });
+
 export function beep(kind = 'tick') {
   if (!settings().sounds) return;
   try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    actx = actx || new AC();
-    if (actx.state === 'suspended') actx.resume();
+    if (!getCtx()) return;
     const tone = (freq, at, dur, vol = 0.18) => {
       const o = actx.createOscillator();
       const g = actx.createGain();
@@ -305,5 +326,5 @@ export function applyTheme() {
 }
 
 export function savePlan(plan) {
-  try { sessionStorage.setItem('forma.plan', JSON.stringify(plan)); } catch (e) { /* noop */ }
+  try { sessionStorage.setItem('forma.plan', JSON.stringify(plan)); sessionStorage.removeItem('forma.active'); } catch (e) { /* noop */ }
 }

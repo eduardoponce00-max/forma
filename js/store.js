@@ -23,10 +23,11 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 // Merge profundo: los valores guardados ganan, los faltantes se rellenan con defaults.
 function merge(base, saved) {
-  if (!isObj(base) || !isObj(saved)) return saved === undefined ? base : saved;
+  if (saved == null) return base;
+  if (!isObj(base) || !isObj(saved)) return saved;
   const out = { ...base };
   for (const k of Object.keys(saved)) {
-    out[k] = isObj(base[k]) && isObj(saved[k]) ? merge(base[k], saved[k]) : saved[k];
+    out[k] = isObj(base[k]) ? merge(base[k], saved[k]) : saved[k];
   }
   return out;
 }

@@ -62,6 +62,11 @@ function errorCard(retry) {
 async function route() {
   const my = ++token;
   const hash = location.hash;
+  if (window.__formaPendingReload && !window.__formaReloading && !hash.startsWith('#/entrenar')) {
+    window.__formaReloading = true;
+    location.reload();
+    return;
+  }
   let r = parse(hash);
   const onboarded = store.get().profile.onboarded;
   const isOnboarding = !onboarded;
@@ -112,5 +117,13 @@ const isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 if ('serviceWorker' in navigator && !isDev) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!had || window.__formaReloading) return;
+      // Nunca recargar en pleno entrenamiento: se aplaza hasta salir de #/entrenar
+      if (location.hash.startsWith('#/entrenar')) { window.__formaPendingReload = true; return; }
+      window.__formaReloading = true;
+      location.reload();
+    });
   });
 }

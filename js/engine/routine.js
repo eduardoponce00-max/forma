@@ -77,7 +77,7 @@ export function afterSet({ exercise, set, feel, reps, weight }) {
   }
   if (feel === 'hard' && r < range[0]) {
     if (!weighted) return { nextWeight: w, message: 'Descansa más' };
-    const nw = roundWeight(Math.max(0, w - (ex.step || 2.5)), ex);
+    const nw = roundWeight(Math.max(ex.step || 2.5, w - (ex.step || 2.5)), ex);
     return { nextWeight: nw, message: `Baja a ${fmtKg(nw)}` };
   }
   return { nextWeight: w, message: weighted ? `Mantén ${fmtKg(w)}` : 'Mantén el ritmo' };

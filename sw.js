@@ -1,5 +1,5 @@
 // Forma service worker. Rutas relativas al scope.
-const VERSION = 'forma-v2';
+const VERSION = 'forma-v3';
 const VENDOR_CACHE = 'forma-vendor-v1';
 
 const IMG_IDS = ['Band_Assisted_Pull-Up', 'Barbell_Bench_Press_-_Medium_Grip', 'Barbell_Squat', 'Bent_Over_Barbell_Row', 'Bodyweight_Squat', 'Butt_Lift_Bridge', 'Dumbbell_Bicep_Curl', 'Dumbbell_Lunges', 'Dumbbell_Shoulder_Press', 'Leg_Extensions', 'Leg_Press', 'Leverage_Chest_Press', 'Plank', 'Pushups', 'Romanian_Deadlift', 'Seated_Cable_Rows', 'Seated_Leg_Curl', 'Side_Lateral_Raise', 'Triceps_Pushdown_-_Rope_Attachment', 'Wide-Grip_Lat_Pulldown'];
@@ -102,12 +102,12 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
     const hit = await cache.match(req, { ignoreSearch: true });
-    const refresh = fetch(req).then(res => {
+    const refresh = (!hit || swr) ? fetch(req).then(res => {
       if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
-    });
+    }) : null;
     if (hit) {
-      if (swr) event.waitUntil(refresh.catch(() => {}));
+      if (refresh) event.waitUntil(refresh.catch(() => {}));
       return hit;
     }
     return refresh;

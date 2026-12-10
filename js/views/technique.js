@@ -9,7 +9,7 @@ import { evaluate } from '../engine/rules.js';
 const OK = '#30D158', BAD = '#FF453A';
 
 const CSS = `
-.tq{padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 32px;color:var(--text,#fff);max-width:640px;margin:0 auto}
+.tq{padding:12px 16px 32px;color:var(--text,#fff);max-width:640px;margin:0 auto}
 @media(min-width:390px){.tq{padding-left:20px;padding-right:20px}}
 .tq-h1{font-size:34px;line-height:41px;font-weight:700;margin:8px 0 16px}
 .tq-h2{font-size:22px;line-height:28px;font-weight:700;margin:0}
@@ -171,8 +171,7 @@ export function render(root, params = {}) {
       });
       return i;
     };
-    let ref = null;
-    try { viewer = motionViewer(ex, { autoplay: true, compact: true }); ref = viewer.el; } catch (e) {}
+    const refHost = h('div', { class: 'tq-ref' });
     show(h('div', { class: 'tq' },
       h('div', { class: 'tq-top' },
         h('button', { class: 'tq-icon-btn', 'aria-label': 'Atrás', on: { click: () => navigate('#/tecnica') } }, icon('chevron-left', 28)),
@@ -185,7 +184,12 @@ export function render(root, params = {}) {
       h('div', { class: 'tq-btns' },
         h('label', { class: 'tq-btn primary' }, icon('camera', 24), 'Grabar', fileInput(true)),
         h('label', { class: 'tq-btn' }, icon('video', 24), 'Elegir video', fileInput(false))),
-      ref ? h('div', null, h('div', { class: 'tq-sub' }, 'Así se ve bien'), h('div', { class: 'tq-ref' }, ref)) : null));
+      h('div', null, h('div', { class: 'tq-sub' }, 'Así se ve bien'), refHost)));
+    // se crea después de show() (que hace teardown) para que no se destruya al instante
+    try {
+      viewer = motionViewer(ex, { autoplay: true, compact: true });
+      refHost.appendChild(viewer.el);
+    } catch (e) { viewer = null; }
   }
 
   // ---------- pantalla 3: procesando ----------
@@ -425,5 +429,6 @@ export function render(root, params = {}) {
   return function cleanup() {
     alive = false;
     teardownResult();
+    try { speechSynthesis.cancel(); } catch (e) {}
   };
 }

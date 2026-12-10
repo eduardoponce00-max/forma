@@ -95,7 +95,6 @@ export function render(root) {
     group('Mi gimnasio', gymRow),
 
     group('Entrenamiento',
-      stackRow('Unidades', segmented(['kg', 'lb'], st.settings.units, (v) => set((s) => { s.settings.units = v; }))),
       stackRow('Descanso por defecto', segmented(
         [{ value: 'auto', label: 'Auto' }, { value: 60, label: '60' }, { value: 90, label: '90' }, { value: 120, label: '120' }, { value: 180, label: '180' }],
         st.settings.restDefault == null ? 'auto' : st.settings.restDefault,

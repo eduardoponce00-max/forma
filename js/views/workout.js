@@ -39,7 +39,10 @@ const CSS = `
 .wk-setlab{font-size:15px;font-weight:600}
 .wk-setlab small{display:block;font-size:12px;font-weight:500;color:var(--text2,rgba(235,235,245,.6))}
 .wk-steps{display:flex;gap:8px;margin-top:4px}
-.wk-st{flex:1;min-width:0;display:flex;justify-content:center}
+.wk-st{flex:1;min-width:0;display:flex}
+.wk-st>.stp{flex:1;width:100%;justify-content:space-between;background:rgba(127,127,127,.16)}
+.wk-set{container-type:inline-size}
+@container (max-width:380px){.wk-steps{flex-direction:column}}
 .wk-chk{width:56px;height:56px;border-radius:28px;border:2px solid var(--text3,rgba(235,235,245,.3));display:grid;place-items:center;flex:none;color:var(--text2,rgba(235,235,245,.6))}
 .wk-set.done{background:color-mix(in srgb,var(--c-ok,#30D158) 16%,var(--surface,#1C1C1E));padding-top:4px;padding-bottom:4px}
 .wk-set.done .wk-chk{background:var(--c-ok,#30D158);border-color:var(--c-ok,#30D158);color:#000}
@@ -264,6 +267,8 @@ export function render(root, params = {}) {
 
   function drawBody() {
     dropViewer(mainViewer);
+    const sameEx = bodyEl.dataset.i === String(S.idx);
+    const prevScroll = bodyEl.scrollTop;
     const cur = S.list[S.idx];
     const ex = exOf(cur);
     mainViewer = makeViewer(ex, { autoplay: true, compact: true });
@@ -292,7 +297,8 @@ export function render(root, params = {}) {
       h('div', { class: 'wk-name' }, ex.name),
       h('div', { class: 'wk-chips' }, muscleChips(ex)),
       setupWrap, tools, setsEl);
-    bodyEl.scrollTop = 0;
+    bodyEl.scrollTop = sameEx ? prevScroll : 0;
+    bodyEl.dataset.i = String(S.idx);
   }
 
   function drawSets(el, cur, ex) {
@@ -350,12 +356,14 @@ export function render(root, params = {}) {
     s.done = true;
     if (!s.feel) s.feel = 'good';
     persist();
-    drawAll();
-    if (s.warm) return afterDone(cur, 45);
+    if (s.warm) { drawAll(); return afterDone(cur, 45); }
+    // sin reiniciar el metrónomo mientras la hoja está abierta
+    stopMetro();
+    drawTop(); drawBody(); drawBar();
     askFeel(feel => {
       s.feel = feel === 'pain' ? 'hard' : feel;
       s.pain = feel === 'pain';
-      const res = afterSet({ exercise: ex, set: s, feel: s.feel, reps: s.r, weight: s.w });
+      const res = afterSet({ exercise: { ...ex, reps: cur.reps || ex.reps }, set: s, feel: s.feel, reps: s.r, weight: s.w });
       if (!s.pain && res.nextWeight !== s.w) {
         cur.sets.forEach(x => { if (!x.warm && !x.done) x.w = res.nextWeight; });
       }
@@ -373,7 +381,8 @@ export function render(root, params = {}) {
   }
 
   function askFeel(cb) {
-    const pick = f => { sh.close(); cb(f); };
+    let picked = false;
+    const pick = f => { if (picked) return; picked = true; sh.close(); cb(f); };
     const opt = (f, face, text) => h('button', { type: 'button', on: { click: () => pick(f) } }, h('b', null, face), text);
     const sh = sheet({
       title: '¿Cómo se sintió?',
@@ -382,6 +391,8 @@ export function render(root, params = {}) {
         h('button', { class: 'wk-pain', type: 'button', on: { click: () => pick('pain') } }, 'Dolor')),
       actions: []
     });
+    // cerrar sin elegir (fondo / deslizar / Esc) = "Bien"
+    sh.onClose = () => pick('good');
   }
 
   /* ---------- overlay (descanso / cronómetro) ---------- */
@@ -683,7 +694,7 @@ export function render(root, params = {}) {
     bodyEl, barEl);
   mount(root, wrap);
   clockEl.textContent = fmtTime(elapsed());
-  if ((st0.settings || {}).keepAwake !== false) keepAwake(true);
+  if ((st0.settings || {}).keepAwake !== false) { window.__formaWantAwake = true; keepAwake(true); }
   if (S.finished) showSummary(); else drawAll();
 
   return function cleanup() {
@@ -692,6 +703,7 @@ export function render(root, params = {}) {
     timeouts.forEach(clearTimeout); timeouts.clear();
     viewers.forEach(v => { try { v.destroy(); } catch { /* noop */ } }); viewers.clear();
     try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch { /* noop */ }
+    window.__formaWantAwake = false;
     keepAwake(false);
   };
 }

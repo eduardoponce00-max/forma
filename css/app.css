@@ -64,6 +64,10 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+/* Nothing may widen the page (view slide-in animation, zoomed photos):
+   on Android a wider layout viewport makes the whole app shift/zoom. */
+html, body { overflow-x: hidden; max-width: 100%; }
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
 body {
   margin: 0; background: var(--bg); color: var(--t1);
   font: 400 17px/22px var(--font);
@@ -181,9 +185,9 @@ h1, h2, h3, p { margin: 0; }
 
 /* Stepper */
 .stp { display: inline-flex; align-items: center; gap: 4px; background: var(--s2); border-radius: 14px; padding: 2px; }
-.stp-btn { width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; transition: background .15s, transform .15s var(--ease); touch-action: none; }
+.stp-btn { flex: none; width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; transition: background .15s, transform .15s var(--ease); touch-action: none; }
 .stp-btn:active { background: var(--sep); transform: scale(.92); }
-.stp-val { min-width: 56px; text-align: center; font: 600 17px/22px var(--font); font-variant-numeric: tabular-nums; }
+.stp-val { min-width: 76px; white-space: nowrap; text-align: center; font: 600 17px/22px var(--font); font-variant-numeric: tabular-nums; }
 
 /* Campo */
 .field { width: 100%; height: 56px; background: var(--s1); border: 0; border-radius: 16px; padding: 0 16px; font-size: 17px; outline: none; transition: box-shadow .2s; }
@@ -255,7 +259,7 @@ body.no-tabs .tabbar { transform: translateY(110%); pointer-events: none; }
 /* Cuerpo */
 .bm { display: flex; justify-content: center; }
 .bm > * { width: 100%; height: auto; display: block; }
-.bm-sm { width: 76px; flex: none; }
+.bm-sm { width: 60px; flex: none; }
 .bm-md { width: 150px; }
 .bm-lg { width: min(260px, 70%); margin: 0 auto; }
 
@@ -289,9 +293,10 @@ body.no-tabs .tabbar { transform: translateY(110%); pointer-events: none; }
 .greet { margin-bottom: 20px; }
 .plan-card { padding: 20px; overflow: hidden; }
 .plan-top { display: flex; gap: 12px; align-items: center; }
-.plan-meta { display: flex; gap: 14px; margin-top: 8px; color: var(--t2); }
-.plan-meta span { display: inline-flex; align-items: center; gap: 6px; }
-.plan-meta .ic { color: var(--c-rest); }
+.plan-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--t2); }
+.plan-meta span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.plan-meta .ic { color: var(--t2); }
+.plan-meta span:first-child .ic { color: var(--c-rest); } /* tiempo = azul */
 .thumbs { display: flex; gap: 10px; overflow-x: auto; margin: 16px -20px 0; padding: 0 20px; scrollbar-width: none; }
 .thumbs::-webkit-scrollbar { display: none; }
 .thumb { flex: none; width: 96px; height: 72px; border-radius: 14px; overflow: hidden; background: var(--s2); transition: transform .2s var(--ease); position: relative; }
@@ -316,7 +321,7 @@ body.no-tabs .tabbar { transform: translateY(110%); pointer-events: none; }
 .tile.photo { color: #fff; }
 .tile.photo > :not(.ph):not(.ph-shade) { position: relative; }
 .tile.photo .tc { color: rgba(255, 255, 255, .75); }
-.xrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; margin: 0 -8px; border-radius: 16px; text-align: left; transition: transform .2s var(--ease), background .2s; min-height: 80px; }
+.xrow { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); padding: 8px; margin: 0 -8px; border-radius: 16px; text-align: left; transition: transform .2s var(--ease), background .2s; min-height: 80px; }
 .xrow:active { transform: scale(.98); background: var(--s1); }
 .xrow.dim { opacity: .5; }
 .xrow .xt { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; background: var(--s2); flex: none; }
