@@ -1,4 +1,5 @@
-import { h, icon, segmented, toggle, sheet, toast } from '../ui.js';
+import { h, icon, segmented, toggle, sheet, toast, prefetchExercises } from '../ui.js';
+import { EXERCISES } from '../data/exercises.js';
 import { store } from '../store.js';
 import { gymGrid } from './onboarding.js';
 
@@ -81,6 +82,37 @@ export function render(root) {
     });
   }
 
+  // Descargar todo (fotos + guías) a la caché 'forma-media' para usar sin internet.
+  let dlBusy = false;
+  const dlBar = h('i');
+  const dlProg = h('div', { class: 'dl-prog', style: 'display:none;margin:0 16px 14px' }, dlBar);
+  const dlVal = h('span', { class: 'val' }, '');
+  const dlRow = h('button', { class: 'item tapable', type: 'button', on: { click: startDownload } },
+    h('span', { class: 'lbl' }, icon('download', 22), 'Descargar para usar sin internet'), dlVal);
+  async function startDownload() {
+    if (dlBusy) return;
+    if (!navigator.onLine) { toast('Sin conexión', 'bad'); return; }
+    dlBusy = true;
+    dlProg.style.display = '';
+    dlBar.style.width = '0%';
+    dlVal.textContent = '0%';
+    try {
+      await prefetchExercises(EXERCISES.map((e) => e.id), (d, total) => {
+        const p = total ? Math.round((d / total) * 100) : 100;
+        dlBar.style.width = p + '%';
+        dlVal.textContent = p + '%';
+      });
+      dlVal.textContent = '';
+      dlVal.replaceChildren(icon('check', 20));
+      toast('Listo para usar sin internet', 'ok');
+    } catch (e) {
+      dlVal.textContent = '';
+      toast('No se pudo descargar', 'bad');
+    }
+    dlBusy = false;
+    setTimeout(() => { dlProg.style.display = 'none'; }, 1200);
+  }
+
   const toggles = (key) => toggle(!!st.settings[key], (v) => set((s) => { s.settings[key] = v; }));
 
   root.replaceChildren(
@@ -111,6 +143,7 @@ export function render(root) {
       row('Mantener encendida', toggles('keepAwake'))),
 
     group('Datos',
+      h('div', { class: 'dl-wrap' }, dlRow, dlProg),
       tapRow('Exportar copia', 'download', exportData),
       tapRow('Importar copia', 'upload', () => fileIn.click()),
       tapRow('Borrar todo', 'trash', confirmReset, { danger: true })),

@@ -1,5 +1,6 @@
 import { ICONS } from './icons.js';
 import { store } from './store.js';
+import { EQUIP } from './data/equipment.js';
 
 export const MUSCLE_NAMES = { chest: 'Pecho', deltoids: 'Hombro', biceps: 'Bíceps', triceps: 'Tríceps', forearm: 'Antebrazo', abs: 'Abdomen', obliques: 'Oblicuos', trapezius: 'Trapecio', 'upper-back': 'Espalda alta', 'lower-back': 'Espalda baja', gluteal: 'Glúteo', quadriceps: 'Cuádriceps', hamstring: 'Femoral', adductors: 'Aductores', calves: 'Pantorrilla', neck: 'Cuello' };
 
@@ -308,13 +309,33 @@ export function emptyState(iconName, text, sub) {
 }
 
 export function equipIcon(equip) {
-  const map = { machine: 'machine', cable: 'cable', barbell: 'barbell', dumbbell: 'dumbbell', bodyweight: 'body', band: 'band' };
-  return map[equip] || 'machine';
+  const e = EQUIP.find((x) => x.id === equip);
+  return e ? e.icon : 'machine';
+}
+
+/* Tarjeta de máquina con foto de catálogo 4:3, nombre (headline) y alias (footnote) debajo.
+   opts: {selected (undefined = no seleccionable), onClick, count, photoUrl (foto propia opcional)} */
+export function machineCard(m, { selected, onClick, count, photoUrl } = {}) {
+  const pickable = selected !== undefined;
+  const ph = h('div', { class: 'mcard-ph' }, icon(EQUIP.find((e) => e.id === m.equip)?.icon || 'machine', 40));
+  const img = h('img', { src: photoUrl || m.photo, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+  img.addEventListener('load', () => { if (ph.firstChild && ph.firstChild.tagName !== 'IMG') ph.firstChild.remove(); });
+  img.addEventListener('error', () => { img.remove(); });
+  ph.appendChild(img);
+  if (pickable) ph.appendChild(h('span', { class: 'tick' }, icon('check', 16)));
+  if (count != null) ph.appendChild(h('span', { class: 'mc' }, count));
+  const el = h('button', {
+    class: 'mcard' + (pickable ? ' pickable' : '') + (selected ? ' sel' : ''), type: 'button',
+    on: { click: () => { if (onClick) onClick(el); } },
+  }, ph, h('div', { class: 'mn' }, m.name), m.alias ? h('div', { class: 'ma' }, m.alias) : null);
+  el.setSelected = (v) => el.classList.toggle('sel', !!v);
+  el.setPhoto = (url) => { if (url) img.src = url; };
+  return el;
 }
 
 export function levelDots(level) {
   return h('span', { class: 'dots', 'aria-label': 'Nivel ' + level },
-    [1, 2].map((i) => h('i', { class: i <= level ? 'on' : '' })));
+    [1, 2, 3].map((i) => h('i', { class: i <= level ? 'on' : '' })));
 }
 
 export function applyTheme() {
@@ -327,4 +348,50 @@ export function applyTheme() {
 
 export function savePlan(plan) {
   try { sessionStorage.setItem('forma.plan', JSON.stringify(plan)); sessionStorage.removeItem('forma.active'); } catch (e) { /* noop */ }
+  // Calienta la caché sin conexión con las fotos y guías del plan (silencioso).
+  try { prefetchExercises(((plan && plan.items) || []).map((i) => i.exerciseId)); } catch (e) { /* noop */ }
+}
+
+/* ---------- Medios sin conexión ---------- */
+// Caché persistente (no se borra al subir VERSION del service worker): fotos de ejercicios y guías.
+export const MEDIA_CACHE = 'forma-media';
+
+export function mediaUrlsFor(ex) {
+  const abs = (u) => new URL(u, document.baseURI).href;
+  const out = (ex.img || []).map(abs);
+  if (ex.guide !== false) out.push(new URL('data/guide/' + ex.id + '.json', document.baseURI).href);
+  return out;
+}
+
+/* Calienta 'forma-media' con las fotos y el JSON de guía de estos ejercicios (ids o ejercicios).
+   Silencioso: ignora errores/404. onProgress(hecho, total). Devuelve la cantidad descargada. */
+export async function prefetchExercises(ids, onProgress, opts = {}) {
+  if (!('caches' in window)) return 0;
+  let getEx;
+  try { getEx = (await import('./data/exercises.js')).getExercise; } catch (e) { return 0; }
+  const urls = [];
+  for (const it of ids || []) {
+    const ex = typeof it === 'string' ? getEx(it) : it;
+    if (ex) urls.push(...mediaUrlsFor(ex));
+  }
+  const uniq = [...new Set(urls)];
+  let cache;
+  try { cache = await caches.open(MEDIA_CACHE); } catch (e) { return 0; }
+  let done = 0; let got = 0; let i = 0;
+  const worker = async () => {
+    while (i < uniq.length) {
+      if (opts.isCancelled && opts.isCancelled()) return;
+      const u = uniq[i++];
+      try {
+        if (!(await cache.match(u))) {
+          const res = await fetch(u);
+          if (res && res.ok) { await cache.put(u, res.clone()); got++; }
+        }
+      } catch (e) { /* sin red o 404: se ignora */ }
+      done++;
+      if (onProgress) onProgress(done, uniq.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return got;
 }

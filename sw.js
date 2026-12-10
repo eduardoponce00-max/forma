@@ -1,19 +1,22 @@
 // Forma service worker. Rutas relativas al scope.
-const VERSION = 'forma-v3';
+const VERSION = 'forma-v4';
 const VENDOR_CACHE = 'forma-vendor-v1';
+// Fotos de ejercicios y guías JSON: caché persistente, cache-first, se guarda al verlas.
+// No se borra al subir VERSION (el activate la conserva).
+const MEDIA_CACHE = 'forma-media';
 
-const IMG_IDS = ['Band_Assisted_Pull-Up', 'Barbell_Bench_Press_-_Medium_Grip', 'Barbell_Squat', 'Bent_Over_Barbell_Row', 'Bodyweight_Squat', 'Butt_Lift_Bridge', 'Dumbbell_Bicep_Curl', 'Dumbbell_Lunges', 'Dumbbell_Shoulder_Press', 'Leg_Extensions', 'Leg_Press', 'Leverage_Chest_Press', 'Plank', 'Pushups', 'Romanian_Deadlift', 'Seated_Cable_Rows', 'Seated_Leg_Curl', 'Side_Lateral_Raise', 'Triceps_Pushdown_-_Rope_Attachment', 'Wide-Grip_Lat_Pulldown'];
+const MACHINE_IDS = ['leg-press', 'hack-squat', 'smith', 'leg-extension', 'leg-curl', 'hip-abductor', 'hip-adductor', 'calf-machine', 'chest-press', 'pec-deck', 'shoulder-press-machine', 'lat-pulldown', 'cable-row', 'cable-tower', 'assisted-pullup', 'tbar-row', 'leverage-row', 'preacher', 'ab-machine', 'back-extension', 'pullup-bar', 'dip-station', 'bench', 'squat-rack', 'treadmill', 'bike', 'elliptical', 'rower', 'stair'];
 
 const SHELL = [
   './', 'index.html', 'css/app.css',
-  'js/app.js', 'js/ui.js', 'js/icons.js', 'js/store.js', 'js/motion.js', 'js/guide.js', 'js/data/poses.js', 'js/data/guides.js', 'js/body.js', 'js/body-data.js',
+  'js/app.js', 'js/dom-guard.js', 'js/ui.js', 'js/icons.js', 'js/store.js', 'js/motion.js', 'js/guide.js', 'js/data/poses.js', 'js/data/guides.js', 'js/body.js', 'js/body-data.js',
   'js/data/exercises.js', 'js/data/equipment.js',
   'js/engine/routine.js', 'js/engine/pose.js', 'js/engine/rules.js',
   'js/views/onboarding.js', 'js/views/home.js', 'js/views/library.js', 'js/views/exercise.js',
   'js/views/settings.js', 'js/views/workout.js', 'js/views/technique.js',
   'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
-  ...IMG_IDS.flatMap(id => [`img/ex/${id}-0.jpg`, `img/ex/${id}-1.jpg`]),
+  ...MACHINE_IDS.map(id => `img/machines/${id}.jpg`),
 ];
 
 const VENDOR = [
@@ -45,7 +48,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const keep = [VERSION, VENDOR_CACHE];
+    const keep = [VERSION, VENDOR_CACHE, MEDIA_CACHE];
     for (const k of await caches.keys()) if (!keep.includes(k)) await caches.delete(k);
     await self.clients.claim();
     // Vendor en segundo plano: no se espera.
@@ -58,6 +61,7 @@ self.addEventListener('activate', event => {
 });
 
 const isVendor = url => url.pathname.includes('/vendor/');
+const isMedia = url => /\/img\/ex\//.test(url.pathname) || /\/data\/guide\//.test(url.pathname);
 
 self.addEventListener('fetch', event => {
   const req = event.request;
@@ -92,6 +96,19 @@ self.addEventListener('fetch', event => {
         const c = await caches.open(VENDOR_CACHE);
         c.put(req, res.clone()).catch(() => {});
       }
+      return res;
+    })());
+    return;
+  }
+
+  // Fotos de ejercicios y guías: cache-first en 'forma-media'; se guardan la primera vez que se ven.
+  if (isMedia(url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(MEDIA_CACHE);
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok && res.status === 200) cache.put(req, res.clone()).catch(() => {});
       return res;
     })());
     return;

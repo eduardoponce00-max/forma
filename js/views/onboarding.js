@@ -1,4 +1,4 @@
-import { h, icon, bottomBar, navigate, haptic, levelDots } from '../ui.js';
+import { h, icon, bottomBar, navigate, haptic, levelDots, machineCard } from '../ui.js';
 import { store } from '../store.js';
 import { EQUIP, MACHINES } from '../data/equipment.js';
 
@@ -27,12 +27,16 @@ export function gymGrid(gym, onChange) {
         onChange && onChange(gym); draw();
       }))),
       h('div', { class: 'footnote t2 gym-sec' }, 'Máquinas'),
-      h('div', { class: 'gym-grid' }, MACHINES.map((m) => tile(
-        EQUIP.find((e) => e.id === m.equip).icon, m.name, gym.machines.includes(m.id), () => {
+      h('div', { class: 'mgrid' }, MACHINES.map((m) => machineCard(m, {
+        selected: gym.machines.includes(m.id),
+        onClick: (card) => {
+          haptic('light');
           toggleIn(gym.machines, m.id);
-          if (gym.machines.includes(m.id) && !gym.equip.includes(m.equip)) gym.equip.push(m.equip);
-          onChange && onChange(gym); draw();
-        }))));
+          if (gym.machines.includes(m.id) && !gym.equip.includes(m.equip)) { gym.equip.push(m.equip); onChange && onChange(gym); draw(); return; }
+          card.setSelected(gym.machines.includes(m.id));
+          onChange && onChange(gym);
+        },
+      }))));
   }
   draw();
   return wrap;
@@ -101,7 +105,7 @@ export function render(root) {
       s.profile.level = draft.level;
       s.profile.goal = draft.goal;
       s.profile.onboarded = true;
-      s.gym = { equip: draft.gym.equip, machines: draft.gym.machines };
+      s.gym = { equip: draft.gym.equip, machines: draft.gym.machines, seen: s.gym.seen };
     });
     haptic('success');
     navigate('#/hoy');

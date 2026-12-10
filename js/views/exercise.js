@@ -114,7 +114,8 @@ export async function render(root, params = {}) {
   const techBtn = h('button', { class: 'btn btn-secondary btn-icon', type: 'button', 'aria-label': 'Revisar técnica', on: { click: () => navigate('#/tecnica/' + ex.id) } }, icon('camera', 24));
 
   root.classList.add('flush', 'has-bar');
-  root.replaceChildren(...parts, bottomBar(doNow, techBtn));
+  // Sin análisis de video (estiramientos, cardio, pliometría, olímpicos…): sin botón de técnica.
+  root.replaceChildren(...parts, bottomBar(doNow, ex.analysis ? techBtn : null));
 
   async function startNow() {
     let weight = null;
@@ -133,13 +134,17 @@ export async function render(root, params = {}) {
   }
 
   function machineCard(m) {
-    const photo = h('button', { class: 'mach-photo', type: 'button', 'aria-label': 'Foto de la máquina' },
-      icon('camera', 26), h('span', null, 'Toma una foto'));
+    // Foto de catálogo 4:3 (la propia es opcional y la reemplaza).
+    const img = h('img', { src: m.photo, alt: m.name, decoding: 'async' });
+    img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+    const mine = h('button', { class: 'mphoto-mine', type: 'button', 'aria-label': 'Usar mi foto' }, icon('camera', 18), 'Mi foto');
+    const photo = h('div', { class: 'mphoto-big' }, img, mine);
     const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none' });
     function setPhoto(url) {
-      photo.replaceChildren(h('img', { src: url, alt: m.name }));
+      img.src = url; img.style.visibility = '';
+      mine.replaceChildren(icon('camera', 18), 'Cambiar');
     }
-    photo.addEventListener('click', () => input.click());
+    mine.addEventListener('click', () => input.click());
     input.addEventListener('change', async () => {
       const f = input.files && input.files[0];
       input.value = '';
@@ -174,11 +179,11 @@ export async function render(root, params = {}) {
     return h('section', { class: 'sec' },
       h('div', { class: 'sec-h' }, icon('machine', 16), 'Mi máquina'),
       h('div', { class: 'card mach' },
-        h('div', { class: 'mach-top' }, photo,
-          h('div', { class: 'grow' }, h('div', { class: 'headline' }, m.name),
-            h('div', { class: 'footnote t2' }, 'Toca la foto para cambiarla'))),
+        photo,
+        h('div', { class: 'mach-title' },
+          h('div', { class: 'headline' }, m.name),
+          m.alias ? h('div', { class: 'footnote t2' }, m.alias) : null),
         rows, input));
   }
-
   return () => { viewer.destroy(); try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* noop */ } };
 }

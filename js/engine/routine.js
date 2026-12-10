@@ -195,27 +195,65 @@ function goalParams(goal) {
   return { reps: [8, 12], rest: 90 };
 }
 
-// Cada "slot" es una lista de patrones; el primero es el preferido.
-const ACCESSORY = [['raise', 'triceps', 'curl', 'core']];
+const catOf = ex => ex.cat || 'fuerza';
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const KICK = /patada|kickback|coz|donkey/;
+
+// PRNG con semilla (mulberry32): la misma semilla da la misma variante.
+function makeRand(seed) {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Cada "slot" = {p: patrones (el primero es el preferido), m?: músculos principales, re?: regex del nombre}.
+const S = (p, extra) => Object.assign({ p: Array.isArray(p) ? p : [p] }, extra || {});
+const ACCESSORY = () => S(['raise', 'triceps', 'curl', 'core']);
+
 function slotsFor(key, minutes, sex) {
   const f = sex === 'f';
   switch (key) {
     case 'full':
-      return [['squat', 'lunge'], f ? ['bridge', 'hinge'] : ['hinge', 'bridge'], ['push-h'], ['pull-v', 'pull-h'],
-        ...ACCESSORY, ...(minutes >= 50 ? ACCESSORY : [])];
+      return [S(['squat', 'lunge']), S(f ? ['bridge', 'hinge'] : ['hinge', 'bridge']), S('push-h'), S(['pull-v', 'pull-h']),
+        ACCESSORY(), ...(minutes >= 50 ? [ACCESSORY()] : [])];
     case 'upper':
-      return [['push-h'], ['pull-v'], ['push-v'], ['pull-h'], ['curl'], ['triceps'], ['raise']];
-    case 'lower': case 'legs':
+      return [S('push-h'), S('pull-v'), S('push-v'), S('pull-h'), S('curl'), S('triceps'), S('raise'), ...(minutes >= 60 ? [S('rear-delt')] : [])];
+    case 'lower':
       return f
-        ? [['squat'], ['bridge'], ['hinge'], ['lunge'], ['knee-ext'], ['knee-flex'], ['core']]
-        : [['squat'], ['hinge'], ['lunge'], ['knee-ext'], ['knee-flex'], ['bridge'], ['core']];
-    case 'push': return [['push-h'], ['push-v'], ['triceps'], ['raise']];
-    case 'pull': return [['pull-v'], ['pull-h'], ['curl'], ['core']];
+        ? [S('squat'), S('bridge'), S('hinge'), S('lunge'), S('abduction'), S('knee-ext'), S('knee-flex'), S('core')]
+        : [S('squat'), S('hinge'), S('lunge'), S('knee-ext'), S('knee-flex'), S('bridge'), S('calf'), S('core')];
+    case 'legs':
+      return [S('squat'), S('lunge'), S('knee-ext'), S('hinge'), S('knee-flex'), S('calf'), S('adduction')];
+    case 'glute':
+      return [S('bridge', { m: ['gluteal'] }), S('hinge', { m: ['gluteal', 'hamstring'] }), S('lunge', { m: ['gluteal'] }), S('abduction'),
+        S(['bridge', 'abduction', 'hinge'], { re: KICK }), S('squat', { m: ['gluteal'] }), S('core')];
+    case 'hamstring':
+      return [S('hinge', { m: ['hamstring'] }), S('knee-flex'), S('hinge', { m: ['hamstring', 'gluteal'] }), S('bridge'), S('knee-flex'), S('calf')];
+    case 'chest':
+      return [S('push-h', { m: ['chest'] }), S('push-h', { m: ['chest'] }), S('push-v'), S('fly', { m: ['chest'] }), S('triceps')];
+    case 'back':
+      return [S('pull-v', { m: ['upper-back'] }), S('pull-h', { m: ['upper-back'] }), S('pull-h'), S(['rear-delt', 'shrug']), S('curl')];
+    case 'shoulder':
+      return [S('push-v', { m: ['deltoids'] }), S('raise'), S('raise'), S('rear-delt'), S('shrug')];
+    case 'arms':
+      return [S('curl'), S('triceps'), S('curl'), S('triceps'), S('curl')];
+    case 'abs':
+      return [S('core'), S('core'), S('core-rot'), S('core'), S('core-rot')];
+    case 'push': return [S('push-h'), S('push-v'), S('triceps'), S('raise')];
+    case 'pull': return [S('pull-v'), S('pull-h'), S('curl'), S('core')];
     default: return [];
   }
 }
 
-const TITLES = { full: 'Cuerpo completo', upper: 'Tren superior', lower: 'Pierna y glúteo', legs: 'Pierna y glúteo', push: 'Empuje', pull: 'Jalón' };
+const TITLES = {
+  full: 'Cuerpo completo', upper: 'Tren superior', lower: 'Tren inferior', legs: 'Pierna', glute: 'Glúteo', hamstring: 'Femoral',
+  chest: 'Pecho', back: 'Espalda', shoulder: 'Hombro', arms: 'Brazos', abs: 'Abdomen', push: 'Empuje', pull: 'Jalón',
+};
 
 function lastSessionIds(state, n) {
   const h = ((state && state.history) || []).slice().sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, n);
@@ -227,32 +265,59 @@ function score(ex, patIdx, patLen, ctx) {
   if (ctx.level === 1) {                              // principiante: guiado > libre
     if (ex.equip === 'machine' || ex.equip === 'cable') s += 6;
     if (ex.equip === 'barbell') s -= 6;
-  } else if (ex.kind === 'compound' && (ex.equip === 'barbell' || ex.equip === 'dumbbell')) s += 3;
-  if (ctx.sex === 'f' && ctx.glutePref && (ex.pattern === 'bridge' || ex.pattern === 'lunge')) s += 4;
+    if (ex.level >= 2) s -= 4;
+  } else {
+    if (ex.kind === 'compound' && (ex.equip === 'barbell' || ex.equip === 'dumbbell')) s += 3;
+    if (ex.level >= 3) s -= 3;
+  }
+  if (ctx.sex === 'f' && ctx.glutePref && (ex.pattern === 'bridge' || ex.pattern === 'lunge' || ex.pattern === 'abduction')) s += 4;
   if (ctx.recent[0] && ctx.recent[0].has(ex.id)) s -= 3; // variedad respecto a la última sesión
   else if (ctx.recent[1] && ctx.recent[1].has(ex.id)) s -= 1;
+  if (ctx.avoid && ctx.avoid.has(ex.id)) s -= 12;       // "Otra": evita lo de la variante anterior si hay alternativa
   s += meanRec(ctx.rec, ex.primary.length ? ex.primary : ['abs']) * 2; // prefiere músculos descansados
   return s;
 }
 
+// Elige entre los mejores (ponderado, con la semilla) o el mejor si no hay semilla.
+function choose(scored, ctx) {
+  if (!scored.length) return null;
+  scored.sort((a, b) => b.s - a.s);
+  if (!ctx.rand) return scored[0].ex;
+  const top = scored.slice(0, 6);
+  const w = top.map(x => Math.exp((x.s - top[0].s) / 3));
+  let r = ctx.rand() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < top.length; i++) { r -= w[i]; if (r <= 0) return top[i].ex; }
+  return top[0].ex;
+}
+
 function pickSlot(slot, ctx, chosen) {
-  let best = null, bestScore = -Infinity;
-  for (const ex of ctx.pool) {
-    const idx = slot.indexOf(ex.pattern);
-    if (idx < 0 || chosen.includes(ex)) continue;
-    const sc = score(ex, idx, slot.length, ctx);
-    if (sc > bestScore) { best = ex; bestScore = sc; }
-  }
-  return best;
+  const cands = strict => ctx.pool.filter(ex => slot.p.includes(ex.pattern) && !chosen.includes(ex) &&
+    (!strict || ((!slot.m || ex.primary.some(m => slot.m.includes(m))) && (!slot.re || slot.re.test(norm(ex.name))))));
+  let c = cands(true);
+  if (!c.length) c = cands(false);
+  return choose(c.map(ex => ({ ex, s: score(ex, slot.p.indexOf(ex.pattern), slot.p.length, ctx) })), ctx);
 }
 
 // Para foco por músculo/equipo/máquina: compuestos primero, un patrón distinto antes de repetir.
 function pickList(cands, ctx, limit) {
-  const sc = ex => score(ex, 0, 1, ctx);
-  const sorted = cands.slice().sort((a, b) => (b.kind === 'compound') - (a.kind === 'compound') || sc(b) - sc(a));
+  const sc = new Map(cands.map(ex => [ex, score(ex, 0, 1, ctx) + (ctx.rand ? ctx.rand() * 5 : 0)]));
+  const sorted = cands.slice().sort((a, b) => (b.kind === 'compound') - (a.kind === 'compound') || sc.get(b) - sc.get(a));
   const uniq = new Set(), a = [], b = [];
   for (const ex of sorted) { if (uniq.has(ex.pattern)) b.push(ex); else { uniq.add(ex.pattern); a.push(ex); } }
   return [...a, ...b].slice(0, limit);
+}
+
+// Un estiramiento al final (series de tiempo) sobre los músculos trabajados.
+function pickStretch(ctx, exs, avail, maxLevel) {
+  const worked = new Set(exs.flatMap(e => e.primary));
+  let c = EXERCISES.filter(ex => catOf(ex) === 'estiramiento' && ex.level <= maxLevel && avail(ex) && !exs.includes(ex));
+  const rel = c.filter(ex => ex.primary.some(m => worked.has(m)));
+  if (rel.length) c = rel;
+  return choose(c.map(ex => ({
+    ex,
+    s: ex.primary.filter(m => worked.has(m)).length * 3 + (ex.equip === 'bodyweight' || ex.equip === 'other' ? 2 : 0)
+      - (ctx.avoid && ctx.avoid.has(ex.id) ? 12 : 0),
+  })), ctx);
 }
 
 function autoFocus(state, profile) {
@@ -301,20 +366,29 @@ function buildItem(ex, ctx, sets) {
   return { exerciseId: ex.id, sets, reps, rest, weight, warmup: warmup(weight, ex) };
 }
 
-export function generate({ focus = 'auto', minutes = 45, profile, gym, state } = {}) {
+/* generate({focus, minutes, profile, gym, state, seed?, avoid?})
+   focus: 'auto'|'full'|'upper'|'lower'|'push'|'pull'|'legs'|'glute'|'hamstring'|'chest'|'back'|'shoulder'|'arms'|'abs'
+          |{muscles}|{equip}|{machine}
+   seed (opcional): otra variante reproducible (sin seed = la mejor). avoid (opcional): ids a evitar si hay alternativa.
+   → {title, focus, seed, estMinutes, items} */
+export function generate({ focus = 'auto', minutes = 45, profile, gym, state, seed = 0, avoid = [] } = {}) {
   state = state || {};
   profile = profile || state.profile || {};
   gym = gym || state.gym || {};
   const level = profile.level === 2 ? 2 : 1;
+  const maxLevel = level === 1 ? 2 : 3;              // principiante: nunca nivel 3
   const avail = ex => isAvailable(ex, Object.assign({}, profile, { gym }));
   const resolved = focus === 'auto' ? autoFocus(state, profile) : focus;
   const key = typeof resolved === 'string' ? resolved : null;
   const ctx = {
     profile, state, level, sex: profile.sex,
-    glutePref: key === 'full' || key === 'lower' || key === 'legs',
-    pool: EXERCISES.filter(ex => ex.level <= level && avail(ex)),
+    glutePref: key === 'full' || key === 'lower' || key === 'legs' || key === 'glute',
+    // trabajo principal: solo fuerza, disponible y de nivel adecuado
+    pool: EXERCISES.filter(ex => catOf(ex) === 'fuerza' && ex.level <= maxLevel && avail(ex)),
     recent: lastSessionIds(state, 2),
-    rec: recovery(state)
+    rec: recovery(state),
+    avoid: new Set(avoid || []),
+    rand: seed ? makeRand(seed) : null,
   };
   const cap = level === 1 ? 6 : 8;
   let exs = [];
@@ -347,6 +421,12 @@ export function generate({ focus = 'auto', minutes = 45, profile, gym, state } =
     if (fin) items.push(buildItem(fin, ctx, 2));
   }
 
+  // Estiramiento final (1) si el entreno es de 45 min o más.
+  if (minutes >= 45 && exs.length) {
+    const st = pickStretch(ctx, exs, avail, maxLevel);
+    if (st) items.push(buildItem(st, ctx, 2));
+  }
+
   // Ajuste al tiempo: primero baja series de aislamiento a 2, luego quita el último ejercicio (mínimo 3).
   while (items.length && estimateMinutes(items) > minutes) {
     let i = -1;
@@ -358,28 +438,36 @@ export function generate({ focus = 'auto', minutes = 45, profile, gym, state } =
     else if (items.length > 3 && !setsOverride) items.pop();
     else break;
   }
-  return { title: titleFor(resolved), focus: resolved, estMinutes: estimateMinutes(items), items };
+  return { title: titleFor(resolved), focus: resolved, seed: seed || 0, estMinutes: estimateMinutes(items), items };
 }
 
 /* ---------- alternativas (máquina ocupada) ---------- */
-// Devuelve objetos de ejercicio: mismo patrón primero, luego mismo músculo principal.
+// Devuelve objetos de ejercicio de toda la base: mismo patrón y músculo principal primero, disponibles.
 export function alternatives(exerciseId, profile, gym, n = 3) {
   const base = getExercise(exerciseId);
   if (!base) return [];
   profile = profile || {};
   const level = profile.level === 2 ? 2 : 1;
+  const maxLevel = level === 1 ? 2 : 3;
   const full = Object.assign({}, profile, { gym });
-  const cands = EXERCISES.filter(ex => ex.id !== base.id && ex.level <= level && isAvailable(ex, full));
+  const baseCat = catOf(base);
+  const cands = EXERCISES.filter(ex => ex.id !== base.id && catOf(ex) === baseCat && ex.level <= maxLevel && isAvailable(ex, full));
   const rank = ex => {
+    const samePat = ex.pattern === base.pattern;
+    const shared = ex.primary.filter(m => base.primary.includes(m)).length;
     let s = 0;
-    if (ex.pattern === base.pattern) s += 10;
-    s += ex.primary.filter(m => base.primary.includes(m)).length * 3;
+    if (samePat) s += 10;
+    s += shared * 3;
+    if (samePat && shared) s += 10;                 // mismo patrón y músculo principal: primero
     if (ex.kind === base.kind) s += 1;
-    if (ex.equip !== base.equip) s += 0.5; // otra máquina libera la ocupada
+    if (ex.equip !== base.equip) s += 0.5;          // otra máquina libera la ocupada
+    if (level === 1 && ex.level >= 2) s -= 1;
     return s;
   };
   return cands
     .filter(ex => ex.pattern === base.pattern || ex.primary.some(m => base.primary.includes(m)))
-    .sort((a, b) => rank(b) - rank(a))
-    .slice(0, n);
+    .map(ex => ({ ex, r: rank(ex) }))
+    .sort((a, b) => b.r - a.r)
+    .slice(0, n)
+    .map(x => x.ex);
 }

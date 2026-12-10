@@ -1,11 +1,17 @@
 import { EQUIP, MACHINES } from './data/equipment.js';
 
 const KEY = 'forma.v1';
+// Sube este número al añadir equipo/máquinas nuevas o cambiar la forma del estado.
+const SCHEMA = 4;
+// Ids que ya existían antes de que se guardara `gym.seen` (v1-v3).
+const LEGACY_EQUIP = ['machine', 'cable', 'barbell', 'dumbbell', 'bodyweight', 'band'];
+const LEGACY_MACHINES = ['leg-press', 'leg-extension', 'leg-curl', 'chest-press', 'lat-pulldown', 'cable-row', 'cable-tower', 'squat-rack', 'bench', 'pullup-bar'];
 
 function defaults() {
   return {
+    schema: SCHEMA,
     profile: { name: '', sex: 'm', level: 1, goal: 'muscle', onboarded: false },
-    gym: { equip: EQUIP.map((e) => e.id), machines: MACHINES.map((m) => m.id) },
+    gym: { equip: EQUIP.map((e) => e.id), machines: MACHINES.map((m) => m.id), seen: { equip: EQUIP.map((e) => e.id), machines: MACHINES.map((m) => m.id) } },
     settings: {
       units: 'kg', theme: 'dark', voice: true, metronome: false, sounds: true,
       haptics: true, keepAwake: true, restDefault: null,
@@ -16,6 +22,7 @@ function defaults() {
     nextWeight: {},
     muscleLog: {},
     technique: [],
+    savedRoutines: [],
   };
 }
 
@@ -38,8 +45,25 @@ function sanitize(s) {
   if (!Array.isArray(s.technique)) s.technique = d.technique;
   if (!Array.isArray(s.gym.equip)) s.gym.equip = d.gym.equip;
   if (!Array.isArray(s.gym.machines)) s.gym.machines = d.gym.machines;
+  if (!Array.isArray(s.savedRoutines)) s.savedRoutines = [];
+  // Migración: lo nuevo del catálogo se añade seleccionado; lo que el usuario quitó se respeta.
+  if (!isObj(s.gym.seen)) s.gym.seen = { equip: LEGACY_EQUIP.slice(), machines: LEGACY_MACHINES.slice() };
+  for (const [key, all] of [['equip', EQUIP], ['machines', MACHINES]]) {
+    const seen = Array.isArray(s.gym.seen[key]) ? s.gym.seen[key] : [];
+    for (const it of all) if (!seen.includes(it.id)) { if (!s.gym[key].includes(it.id)) s.gym[key].push(it.id); }
+    s.gym.seen[key] = all.map((it) => it.id);
+  }
+  s.schema = SCHEMA;
   for (const k of ['machineSetup', 'lastPerf', 'nextWeight', 'muscleLog']) if (!isObj(s[k])) s[k] = {};
   return s;
+}
+
+// Estados guardados antes de `gym.seen`: lo que ya existía cuenta como visto (para que lo nuevo se añada).
+function legacySeen(saved) {
+  if (isObj(saved) && isObj(saved.gym) && !isObj(saved.gym.seen)) {
+    saved.gym.seen = { equip: LEGACY_EQUIP.slice(), machines: LEGACY_MACHINES.slice() };
+  }
+  return saved;
 }
 
 let state = null;
@@ -50,7 +74,7 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) saved = JSON.parse(raw);
   } catch (e) { saved = null; }
-  state = sanitize(merge(defaults(), isObj(saved) ? saved : {}));
+  state = sanitize(merge(defaults(), isObj(saved) ? legacySeen(saved) : {}));
   return state;
 }
 
@@ -109,7 +133,7 @@ export const store = {
     try { parsed = JSON.parse(text); } catch (e) { return false; }
     const data = parsed && parsed.app === 'forma' && isObj(parsed.data) ? parsed.data : parsed;
     if (!isObj(data) || !isObj(data.profile)) return false;
-    state = sanitize(merge(defaults(), data));
+    state = sanitize(merge(defaults(), legacySeen(data)));
     this.save();
     return true;
   },

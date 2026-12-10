@@ -42,7 +42,17 @@ export const ICONS = {
   gauge: '<path d="M4 18a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/>',
   wind: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
-  gym: '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>',
+  kettlebell: '<path d="M8.5 8.5a3.5 3.5 0 0 1 7 0"/><path d="M8.5 8.5C5 10 4 13 4 15.5A4.5 4.5 0 0 0 8.5 20h7a4.5 4.5 0 0 0 4.5-4.5c0-2.5-1-5.5-4.5-7"/><path d="M8 13.5h8"/>',
+  ezbar: '<path d="M1.5 12h4l2-3 3 6 3-6 2 3h5"/><path d="M3 8v8M21 8v8"/>',
+  ball: '<circle cx="12" cy="12" r="9"/><path d="M3.5 9.5C8 11 16 11 20.5 9.5M3.5 14.5C8 13 16 13 20.5 14.5M12 3v18"/>',
+  fitball: '<circle cx="12" cy="11" r="8"/><path d="M5 18.5c2 2.2 12 2.2 14 0"/><path d="M12 3a8 8 0 0 0 0 16M12 3a8 8 0 0 1 0 16"/>',
+  foam: '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M7 8v8M12 8v8M17 8v8"/>',
+  cardio: '<path d="M12 20.5s-8-4.7-8-10.2A4.5 4.5 0 0 1 12 7.6a4.5 4.5 0 0 1 8 2.7c0 5.5-8 10.2-8 10.2z"/><path d="M6 12h3l1.5-2.5 2 5 1.5-2.5h3"/>',
+  other: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  heart: '<path d="M12 20.5s-8-4.7-8-10.2A4.5 4.5 0 0 1 12 7.6a4.5 4.5 0 0 1 8 2.7c0 5.5-8 10.2-8 10.2z"/>',
+  'heart-fill': '<path d="M12 20.5s-8-4.7-8-10.2A4.5 4.5 0 0 1 12 7.6a4.5 4.5 0 0 1 8 2.7c0 5.5-8 10.2-8 10.2z" fill="currentColor"/>',
+  shuffle: '<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/>',
+   gym: '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>',
 };
 
 export default ICONS;

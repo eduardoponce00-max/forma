@@ -1,4 +1,5 @@
 import { h, icon, speak, haptic } from './ui.js';
+import { bindAspect, setAspect } from './motion.js';
 
 /* Visor de guía: fotos reales + esqueleto animado + anotaciones paso a paso.
    guideViewer(exercise, {mode:'move'|'steps', autoplay}) → {el, play, pause, setStep, setMode, destroy, ready, hasSteps, steps} */
@@ -11,15 +12,47 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_V = 0.3;
 
-/* ---------- datos (import dinámico tolerante) ---------- */
-let dataP = null;
-function loadData() {
-  if (!dataP) {
+/* ---------- datos ---------- */
+// Preferido: data/guide/<id>.json = {w,h,A,B,steps} (carga perezosa, DATA_SPEC §4).
+// Respaldo: módulos antiguos POSES/GUIDES (si existen).
+const guideCache = new Map();
+let legacyP = null;
+function loadLegacy() {
+  if (!legacyP) {
     const tryImp = async (p, k) => { try { const m = await import(p); return m[k] || null; } catch (e) { return null; } };
-    dataP = Promise.all([tryImp('./data/poses.js', 'POSES'), tryImp('./data/guides.js', 'GUIDES')])
+    legacyP = Promise.all([tryImp('./data/poses.js', 'POSES'), tryImp('./data/guides.js', 'GUIDES')])
       .then(([POSES, GUIDES]) => ({ POSES, GUIDES }));
   }
-  return dataP;
+  return legacyP;
+}
+// → {w, h, A, B, steps} | null
+function loadGuide(exercise) {
+  const id = exercise.id;
+  if (guideCache.has(id)) return guideCache.get(id);
+  const imgs = exercise.img || [];
+  const p = (async () => {
+    if (exercise.guide !== false) {
+      try {
+        const res = await fetch(new URL('../data/guide/' + id + '.json', import.meta.url));
+        if (res.ok) {
+          const j = await res.json();
+          if (j && Array.isArray(j.A) && Array.isArray(j.B) && j.w > 0 && j.h > 0) {
+            return { w: j.w, h: j.h, A: j.A, B: j.B, steps: Array.isArray(j.steps) ? j.steps : [] };
+          }
+        }
+      } catch (e) { /* sin JSON: respaldo */ }
+    }
+    const { POSES, GUIDES } = await loadLegacy();
+    const pa = POSES && POSES[imgs[0]];
+    const pb = POSES && POSES[imgs[1] || imgs[0]];
+    if (pa && pb && pa.lm && pb.lm) {
+      const g = GUIDES && GUIDES[id];
+      return { w: pa.w, h: pa.h, A: pa.lm, B: pb.lm, steps: g && Array.isArray(g.steps) ? g.steps : [] };
+    }
+    return null;
+  })();
+  guideCache.set(id, p);
+  return p;
 }
 
 /* ---------- CSS inyectado ---------- */
@@ -42,10 +75,12 @@ function injectCss() {
 @keyframes gd-pulse{0%{transform:scale(.8);opacity:.95}70%{transform:scale(1.5);opacity:0}100%{transform:scale(1.5);opacity:0}}
 .gd-bar{display:none;position:absolute;left:0;right:0;bottom:0;height:116px;padding:10px 12px 8px;background:#111;color:#fff;z-index:3}
 .gd-steps .gd-bar{display:block}
-/* Steps mode: the step bar sits BELOW the photo so it never hides the body/angles */
-.gd-steps .mv-stage{bottom:116px;transition:transform .5s var(--ease)}
-.mv.gd-steps:not(.mv-hero){aspect-ratio:auto;height:0;padding-bottom:calc(66.667% + 116px)}
-.mv-hero.gd-steps{height:calc(min(100vw, 560px) * .72 + var(--safe-t) + 116px)}
+/* Steps mode: the step bar sits BELOW the photo so it never hides the body/angles.
+   Foto completa (contain); la barra suma 116px al alto del visor. */
+.gd-steps .mv-stage{bottom:116px}
+.mv.gd-steps:not(.mv-hero):not(.compact){box-sizing:content-box;padding-bottom:116px}
+.mv-hero.gd-steps{height:calc(clamp(200px, calc(min(100vw, 560px) / var(--ar, 1.5) + var(--safe-t)), 62vh) + 116px)}
+.mv.compact.gd-steps{height:296px}
 .gd-steps .mv-pill,.gd-steps .mv-ctrls,.gd-steps .mv-play,.gd-steps .mv-shade{display:none}
 .gd-row1{display:flex;align-items:center;gap:12px;padding:0 4px;min-height:40px}
 .gd-num{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 17px/1 var(--font);background:var(--c-ok);color:#000;transition:background .25s}
@@ -107,10 +142,13 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   const ctrls = h('div', { class: 'mv-ctrls' }, speedBtn, freezeBtn);
   const playIcon = h('div', { class: 'mv-play' }, icon('play', 30));
   const barEl = h('div', { class: 'gd-bar' });
-  const el = h('div', { class: 'mv gd' }, stage, h('div', { class: 'mv-shade' }), pill, ctrls, playIcon, barEl);
+  // Copia desenfocada y oscurecida de la foto: rellena la caja sin barras negras.
+  const bgImg = h('img', { class: 'mv-bg', src: imgs[0] || '', alt: '', draggable: 'false', decoding: 'async', 'aria-hidden': 'true' });
+  const el = h('div', { class: 'mv gd' }, bgImg, stage, h('div', { class: 'mv-shade' }), pill, ctrls, playIcon, barEl);
 
   imgs.forEach((src) => { const im = new Image(); im.src = src; });
-  [imgA, imgB].forEach((im) => im.addEventListener('error', () => { im.style.visibility = 'hidden'; }));
+  [imgA, imgB, bgImg].forEach((im) => im.addEventListener('error', () => { im.style.visibility = 'hidden'; }));
+  bindAspect(el, imgA);
 
   /* --- estado --- */
   let playing = false;
@@ -158,17 +196,19 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   }
   const P = (name, p, sd) => { const i = jidx(name, sd); return i < 0 ? null : ptIdx(i, p); };
 
+  // Región visible (en unidades de la foto): con "meet" la foto cabe entera y la caja
+  // puede sobrar a los lados; las etiquetas se limitan a la caja.
   function visRect() {
     const vw = cw ? cw * u : W; const vh = ch ? ch * u : H;
     const x0 = (W - vw) / 2; const y0 = (H - vh) / 2;
-    let bh = 0;
-    if (curMode === 'steps' && barEl.offsetHeight) bh = barEl.offsetHeight * u * 0.85;
-    return { x0, y0, x1: x0 + vw, y1: y0 + vh - bh };
+    return { x0, y0, x1: x0 + vw, y1: y0 + vh };
   }
 
+  // u = unidades de la foto por píxel de pantalla (contain): trazos y textos se
+  // dimensionan en px reales, no dependen del tamaño de la foto.
   function measure() {
-    cw = el.clientWidth; ch = el.clientHeight;
-    u = cw && ch ? 1 / Math.max(cw / W, ch / H) : 1;
+    cw = stage.clientWidth; ch = stage.clientHeight;
+    u = cw && ch ? 1 / Math.min(cw / W, ch / H) : 1;
   }
 
   /* ---------- etiqueta (píldora) ---------- */
@@ -177,24 +217,25 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     const tx = S('text', { fill: '#fff', 'font-weight': 600, 'text-anchor': 'middle' });
     tx.textContent = text;
     const g = S('g', { class: 'gd-pop' }, rect, tx);
-    const wpx = String(text).length * 7.6 + 22;
+    // Texto de 14 px reales en pantalla (≥ 13): todo se escala por u.
+    const wpx = String(text).length * 8.2 + 24;
     return {
       g,
-      size: () => ({ w: wpx * u, h: 26 * u }),
+      size: () => ({ w: wpx * u, h: 28 * u }),
       place(x, y) {
-        const w = wpx * u; const hh = 26 * u; const v = visRect(); const m = 6 * u;
+        const w = wpx * u; const hh = 28 * u; const v = visRect(); const m = 6 * u;
         const lo = v.x0 + w / 2 + m; const hi = v.x1 - w / 2 - m;
         const cx = lo > hi ? (v.x0 + v.x1) / 2 : clamp(x, lo, hi);
         const ly = v.y0 + hh / 2 + m; const hy = v.y1 - hh / 2 - m;
         const cy = ly > hy ? (v.y0 + v.y1) / 2 : clamp(y, ly, hy);
         setA(rect, { x: cx - w / 2, y: cy - hh / 2, width: w, height: hh, rx: hh / 2 });
-        setA(tx, { x: cx, y: cy, 'font-size': 13 * u, dy: '.35em' });
+        setA(tx, { x: cx, y: cy, 'font-size': 14 * u, dy: '.35em' });
       },
     };
   }
 
   /* segmento con contorno oscuro */
-  function mkSeg(g, { w = 3, color = 'currentColor', dash = null, op = 1, under = true, cls = '' }) {
+  function mkSeg(g, { w = 3.5, color = 'currentColor', dash = null, op = 1, under = true, cls = '' }) {
     const ul = under ? S('line', { stroke: DARK, 'stroke-linecap': 'round', class: cls }) : null;
     const ol = S('line', { stroke: color, 'stroke-linecap': 'round', opacity: op, class: cls });
     if (ul) g.appendChild(ul);
@@ -240,7 +281,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   function bAngle(def, sd) {
     const g = S('g', { class: 'gd-fade' });
     const wedge = S('path', { fill: 'currentColor', 'fill-opacity': 0.2, stroke: 'none' });
-    const l1 = mkSeg(g, { w: 3, op: 0.9 }); const l2 = mkSeg(g, { w: 3, op: 0.9 });
+    const l1 = mkSeg(g, { w: 3.5, op: 0.9 }); const l2 = mkSeg(g, { w: 3.5, op: 0.9 });
     const arcU = S('path', { fill: 'none', stroke: DARK, 'stroke-linecap': 'round', pathLength: 1, class: 'gd-draw' });
     const arc = S('path', { fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', pathLength: 1, class: 'gd-draw' });
     const dot = S('circle', { fill: '#fff', stroke: DARK });
@@ -268,7 +309,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   function bIncline(def, sd) {
     const g = S('g', { class: 'gd-fade' });
     const wedge = S('path', { fill: 'currentColor', 'fill-opacity': 0.2, stroke: 'none' });
-    const ref = mkSeg(g, { w: 2.5, color: '#fff', dash: [8, 6], op: 0.85 });
+    const ref = mkSeg(g, { w: 3, color: '#fff', dash: [8, 6], op: 0.85 });
     const seg = mkSeg(g, { w: 3.5, op: 0.95 });
     const arcU = S('path', { fill: 'none', stroke: DARK, 'stroke-linecap': 'round', pathLength: 1, class: 'gd-draw' });
     const arc = S('path', { fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', pathLength: 1, class: 'gd-draw' });
@@ -356,7 +397,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
 
   function bAlign(def, sd) {
     const g = S('g', { class: 'gd-fade' });
-    const ln = mkSeg(g, { w: 2.5, dash: [9, 7], op: 0.95 });
+    const ln = mkSeg(g, { w: 3, dash: [9, 7], op: 0.95 });
     const da = S('circle', { fill: 'currentColor', stroke: DARK });
     const db = S('circle', { fill: 'currentColor', stroke: DARK });
     const lb = mkLabel(def.label || '');
@@ -530,7 +571,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
         const a = ptIdx(o.i1, p); const b = ptIdx(o.i2, p);
         if (!a || !b) { o.l.style.display = 'none'; return; }
         o.l.style.display = '';
-        setA(o.l, { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-width': 2 * u });
+        setA(o.l, { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-width': 3 * u });
       });
       chains.forEach((ch2) => {
         let d = ''; let pen = false;
@@ -561,62 +602,11 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     phaseTime.textContent = fmt(tempo[toB ? 0 : 1] / speed) + ' s';
   }
 
-  /* Auto-encuadre: acerca la cámara a la persona (bbox de las poses A∪B) para que
-     el cuerpo, los arcos y las flechas se vean grandes aunque la foto sea abierta. */
-  let frameKey = '', frameT = '';
-  const JOINT_BASE = { nose: 0, ear: 7, shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 };
-  // Índices de landmarks que toca el paso actual (para acercar la cámara a esa zona)
-  function focusIdx() {
-    if (curMode !== 'steps' || !steps[stepI]) return null;
-    const out = [];
-    for (const sh of steps[stepI].show || []) {
-      for (const k of ['a', 'v', 'b', 'from', 'to', 'at']) {
-        const base = JOINT_BASE[sh[k]];
-        if (base == null) continue;
-        if (base === 0) { out.push(0); continue; }
-        if (sh.side === 'both') out.push(base, base + 1); else out.push(base + side);
-      }
-    }
-    return out.length ? out : null;
-  }
-  function framing() {
-    if (!poseA || !poseB) return '';
-    const Ws = stage.clientWidth, Hs = stage.clientHeight;
-    const focus = focusIdx();
-    const key = Ws + 'x' + Hs + '|' + (focus ? curMode + stepI : 'all');
-    if (key === frameKey) return frameT;
-    frameKey = key; frameT = '';
-    if (!Ws || !Hs) return '';
-    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-    for (const P of [poseA, poseB]) P.lm.forEach((q, i) => {
-      if (!q || q[2] < 0.3 || (focus && !focus.includes(i))) return;
-      x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]);
-    });
-    if (x1 < x0 || y1 < y0) return '';
-    // zona mínima para no acercar de más (con contexto alrededor de la articulación)
-    const minW = focus ? 0.34 : 0, minH = focus ? 0.42 : 0;
-    if (x1 - x0 < minW) { const c = (x0 + x1) / 2; x0 = c - minW / 2; x1 = c + minW / 2; }
-    if (y1 - y0 < minH) { const c = (y0 + y1) / 2; y0 = c - minH / 2; y1 = c + minH / 2; }
-    const k = Math.max(Ws / W, Hs / H);                 // escala de object-fit: cover
-    const ox = (Ws - W * k) / 2, oy = (Hs - H * k) / 2;
-    const pad = focus ? 0.12 : 0.16;
-    const bw = (x1 - x0) * W * k, bh = (y1 - y0) * H * k;
-    const s = Math.max(1, Math.min(2.4, Math.min(Ws / (bw * (1 + 2 * pad)), Hs / (bh * (1 + 2 * pad)))));
-    if (s < 1.04) return '';
-    const cx = ox + (x0 + x1) / 2 * W * k, cy = oy + (y0 + y1) / 2 * H * k;
-    const Ox = Ws * 0.5, Oy = Hs * 0.55;                // transform-origin del stage (app.css)
-    let tx = Ws / 2 - Ox - s * (cx - Ox), ty = Hs / 2 - Oy - s * (cy - Oy);
-    // no mostrar bordes vacíos: la imagen escalada debe seguir cubriendo el stage
-    tx = Math.min(s * Ox - Ox, Math.max(Ws - Ox - s * (Ws - Ox), tx));
-    ty = Math.min(s * Oy - Oy, Math.max(Hs - Oy - s * (Hs - Oy), ty));
-    frameT = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ') ';
-    return frameT;
-  }
 
   function draw(p, barP, idx) {
     curP = p;
     imgB.style.opacity = p;
-    stage.style.transform = framing() + (reduced ? '' : 'scale(' + (1 + 0.03 * p).toFixed(4) + ')');
+    // Sin zoom ni encuadre: la foto completa siempre es visible y alineada con el SVG.
     bar.style.transform = 'scaleX(' + barP.toFixed(3) + ')';
     if (idx >= 0) setLabel(idx);
     if (skelUpdate) skelUpdate(p);
@@ -835,24 +825,24 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   playing = !!autoplay;
   kick();
 
-  api.ready = loadData().then(({ POSES, GUIDES }) => {
+  api.ready = loadGuide(exercise).then((g) => {
     if (destroyed) return api;
-    const pa = POSES && POSES[imgs[0]];
-    const pb = POSES && POSES[imgs[1] || imgs[0]];
-    const g = GUIDES && GUIDES[exercise.id];
-    if (pa && pb && pa.lm && pb.lm) {
-      poseA = pa; poseB = pb; W = pa.w; H = pa.h;
+    if (g) {
+      poseA = { w: g.w, h: g.h, lm: g.A }; poseB = { w: g.w, h: g.h, lm: g.B };
+      W = g.w; H = g.h;
+      setAspect(el, W, H);
       // un solo lado para todo el ejercicio: visibilidad sumada en A y B
-      const score = (sd) => [11, 13, 15, 23, 25, 27].reduce((acc, b) => acc + (pa.lm[b + sd] ? pa.lm[b + sd][2] : 0) + (pb.lm[b + sd] ? pb.lm[b + sd][2] : 0), 0);
+      const score = (sd) => [11, 13, 15, 23, 25, 27].reduce((acc, b) => acc + (g.A[b + sd] ? g.A[b + sd][2] : 0) + (g.B[b + sd] ? g.B[b + sd][2] : 0), 0);
       side = score(1) > score(0) ? 1 : 0;
-      svg = S('svg', { class: 'gd-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
+      svg = S('svg', { class: 'gd-svg', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
       annG = S('g');
       buildSkeleton();
       svg.append(skelG, annG);
       stage.appendChild(svg);
       api.hasPoses = true;
     }
-    if (g && Array.isArray(g.steps) && g.steps.length && api.hasPoses) {
+    // "Paso a paso" solo si hay pasos
+    if (g && g.steps.length && api.hasPoses) {
       steps = g.steps;
       api.steps = steps;
       api.hasSteps = true;

@@ -5,6 +5,18 @@ const HOLD_B = 0.4;
 const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
 const fmt = (n) => (Math.round(n * 10) / 10).toString().replace(/\.0$/, '');
 
+/* Proporción de la foto → --ar en el visor. El alto se adapta (ancho / proporción,
+   limitado a [200px, 62vh] por CSS): fotos verticales dan un héroe más alto. */
+export function setAspect(el, w, hh) {
+  if (!(w > 0 && hh > 0)) return;
+  el.style.setProperty('--ar', (w / hh).toFixed(4));
+}
+export function bindAspect(el, img) {
+  const apply = () => setAspect(el, img.naturalWidth, img.naturalHeight);
+  if (img.complete && img.naturalWidth) apply();
+  else img.addEventListener('load', apply, { once: true });
+}
+
 /**
  * Visor de movimiento: dos fotos reales con crossfade sincronizado al tempo.
  * Devuelve {el, play(), pause(), setSpeed(x), destroy()}.
@@ -16,6 +28,8 @@ export function motionViewer(exercise, { autoplay = true, compact = false, speed
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const mkImg = (src, cls) => h('img', { class: 'mv-img ' + cls, src: src || '', alt: '', draggable: 'false', decoding: 'async' });
+  // Copia desenfocada y oscurecida: rellena la caja (sin barras negras) detrás de la foto completa.
+  const bgImg = h('img', { class: 'mv-bg', src: imgs[0] || '', alt: '', draggable: 'false', decoding: 'async', 'aria-hidden': 'true' });
   const imgA = mkImg(imgs[0], 'mv-a');
   const imgB = mkImg(imgs[1] || imgs[0], 'mv-b');
   const stage = h('div', { class: 'mv-stage' }, imgA, imgB);
@@ -33,10 +47,11 @@ export function motionViewer(exercise, { autoplay = true, compact = false, speed
   const playIcon = h('div', { class: 'mv-play' }, icon('play', 30));
 
   const el = h('div', { class: 'mv' + (compact ? ' compact' : '') },
-    stage, h('div', { class: 'mv-shade' }), pill, ctrls, playIcon);
+    bgImg, stage, h('div', { class: 'mv-shade' }), pill, ctrls, playIcon);
 
   imgs.forEach((_, i) => { /* precarga */ const im = new Image(); im.src = imgs[i]; });
-  [imgA, imgB].forEach((im) => im.addEventListener('error', () => { im.style.visibility = 'hidden'; }));
+  [imgA, imgB, bgImg].forEach((im) => im.addEventListener('error', () => { im.style.visibility = 'hidden'; }));
+  bindAspect(el, imgA);
 
   let playing = false;
   let visible = true;
@@ -59,7 +74,7 @@ export function motionViewer(exercise, { autoplay = true, compact = false, speed
 
   function draw(p, barP, idx) {
     imgB.style.opacity = p;
-    stage.style.transform = reduced ? '' : 'scale(' + (1 + 0.03 * p).toFixed(4) + ')';
+    // Sin zoom: la foto siempre se ve completa.
     bar.style.transform = 'scaleX(' + barP.toFixed(3) + ')';
     setLabel(idx);
   }

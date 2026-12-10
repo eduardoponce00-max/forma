@@ -115,7 +115,8 @@ function recentOrder() {
   const last = {};
   (st.history || []).forEach(s => (s.exercises || []).forEach(e => { if (!last[e.exerciseId] || s.date > last[e.exerciseId]) last[e.exerciseId] = s.date; }));
   (st.technique || []).forEach(t => { if (!last[t.exerciseId] || t.date > last[t.exerciseId]) last[t.exerciseId] = t.date; });
-  return EXERCISES.map((e, i) => ({ e, i, d: last[e.id] || '' }))
+  // Solo ejercicios con análisis de video (analysis !== null)
+  return EXERCISES.filter(e => e.analysis).map((e, i) => ({ e, i, d: last[e.id] || '' }))
     .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.i - b.i)).map(x => x.e);
 }
 
@@ -142,7 +143,7 @@ export function render(root, params = {}) {
   // ---------- pantalla 1: elegir ejercicio ----------
   function showPicker() {
     const tiles = recentOrder().map(ex => h('button', { class: 'tq-tile', on: { click: () => navigate('#/tecnica/' + ex.id) } },
-      h('img', { src: ex.img && (ex.img[1] || ex.img[0]), alt: '', loading: 'lazy' }),
+      h('img', { src: ex.img && (ex.img[1] || ex.img[0]), alt: '', loading: 'lazy', decoding: 'async' }),
       h('span', null, ex.name)));
     const hist = (store.get().technique || []).slice(-8).reverse();
     show(h('div', { class: 'tq' },
@@ -424,7 +425,7 @@ export function render(root, params = {}) {
 
   // ---------- arranque ----------
   const ex = params.id ? getExercise(params.id) : null;
-  if (ex) showSetup(ex); else showPicker();
+  if (ex && ex.analysis) showSetup(ex); else showPicker();
 
   return function cleanup() {
     alive = false;

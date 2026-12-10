@@ -1,3 +1,4 @@
+import './dom-guard.js';
 import { store } from './store.js';
 import { h, icon, applyTheme, emptyState } from './ui.js';
 

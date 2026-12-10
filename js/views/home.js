@@ -1,10 +1,15 @@
-import { h, icon, segmented, bottomBar, navigate, haptic, emptyState, savePlan } from '../ui.js';
+import { h, icon, segmented, bottomBar, navigate, haptic, emptyState, savePlan, sheet, toast, prefetchExercises } from '../ui.js';
 import { store } from '../store.js';
 
-const FOCUS = [
-  ['auto', 'Auto'], ['full', 'Cuerpo completo'], ['upper', 'Superior'], ['lower', 'Inferior'],
-  ['push', 'Empuje'], ['pull', 'Jalón'], ['legs', 'Pierna'],
-];
+const LABELS = {
+  auto: 'Auto', full: 'Cuerpo completo', upper: 'Superior', lower: 'Inferior', push: 'Empuje', pull: 'Jalón',
+  chest: 'Pecho', back: 'Espalda', shoulder: 'Hombro', arms: 'Brazos', legs: 'Pierna', glute: 'Glúteo', hamstring: 'Femoral', abs: 'Abdomen',
+};
+// Orden de las opciones según el sexo del perfil.
+const ORDER_F = ['auto', 'glute', 'lower', 'legs', 'upper', 'full', 'hamstring', 'push', 'pull', 'chest', 'back', 'shoulder', 'arms', 'abs'];
+const ORDER_M = ['auto', 'full', 'upper', 'lower', 'chest', 'back', 'shoulder', 'arms', 'legs', 'push', 'pull', 'glute', 'hamstring', 'abs'];
+const focusList = (sex) => (sex === 'f' ? ORDER_F : ORDER_M).map((id) => [id, LABELS[id]]);
+const FOCUS_IDS = Object.keys(LABELS);
 
 function loadPrefs() {
   try { return Object.assign({ focus: 'auto', minutes: 45 }, JSON.parse(sessionStorage.getItem('forma.home') || '{}')); } catch (e) { return { focus: 'auto', minutes: 45 }; }
@@ -24,7 +29,9 @@ export async function render(root) {
   const bodyMap = bodyMod && bodyMod.bodyMap;
   const getExercise = exMod && exMod.getExercise;
   const sex = state.profile.sex;
+  if (!FOCUS_IDS.includes(prefs.focus)) prefs.focus = 'auto';
   let plan = null;
+  let seed = 0; // 0 = mejor variante; otro valor = variante distinta (botón Otra)
 
   const greet = h('div', { class: 'greet' },
     h('div', { class: 'subhead t2' }, state.profile.name ? 'Hola, ' + state.profile.name : 'Hola'),
@@ -85,15 +92,98 @@ export async function render(root) {
             h('span', null, icon('timer', 18), (plan.estMinutes || prefs.minutes) + ' min'),
             h('span', null, icon('list', 18), plan.items.length + ' ejercicios'))),
         maps ? h('div', { style: 'display:flex;gap:4px' }, maps) : null),
-      h('div', { class: 'thumbs' }, thumbs));
+      h('div', { class: 'thumbs' }, thumbs),
+      h('div', { class: 'plan-acts' },
+        h('button', { class: 'btn btn-secondary', type: 'button', on: { click: otra } }, icon('shuffle', 20), 'Otra'),
+        h('button', { class: 'btn btn-secondary', type: 'button', on: { click: save } }, icon('heart', 20), 'Guardar')));
   }
 
-  function generatePlan() {
+  function otra() {
+    if (!plan) return;
+    haptic('light');
+    const avoid = plan.items.map((i) => i.exerciseId);
+    seed = 1 + Math.floor(Math.random() * 1e9);
+    generatePlan({ avoid });
+  }
+
+  const planKey = (p) => p.items.map((i) => i.exerciseId).join(',');
+  function save() {
+    if (!plan || !plan.items || !plan.items.length) return;
+    const saved = store.get().savedRoutines || [];
+    if (saved.some((r) => planKey(r.plan) === planKey(plan))) { toast('Ya la tienes guardada'); return; }
+    const base = plan.title || 'Rutina';
+    let n = saved.filter((r) => (r.base || r.name) === base || String(r.name).startsWith(base + ' ')).length;
+    const names = new Set(saved.map((r) => r.name));
+    let name = base + ' ' + String.fromCharCode(65 + (n % 26));
+    while (names.has(name)) { n++; name = base + ' ' + String.fromCharCode(65 + (n % 26)) + (n >= 26 ? Math.floor(n / 26) : ''); }
+    store.update((s) => {
+      s.savedRoutines = s.savedRoutines || [];
+      s.savedRoutines.push({
+        id: 'r' + Date.now().toString(36), name, base, created: new Date().toISOString(),
+        plan: { title: plan.title, focus: plan.focus, estMinutes: plan.estMinutes, items: plan.items.map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, rest: i.rest })) },
+      });
+    });
+    haptic('success');
+    toast(name + ' guardada', 'ok');
+    drawSaved();
+  }
+
+  /* ---------- Mis rutinas ---------- */
+  const savedHost = h('div');
+  function startSaved(r) {
+    const s = store.get();
+    const items = (r.plan.items || []).filter((i) => getExercise && getExercise(i.exerciseId)).map((i) => {
+      const ex = getExercise(i.exerciseId);
+      const weight = routine && routine.suggestWeight ? routine.suggestWeight(ex.id, s, s.profile) : 0;
+      return Object.assign({}, i, { weight, warmup: routine && routine.warmup ? routine.warmup(weight, ex) : [] });
+    });
+    if (!items.length) { toast('Rutina vacía', 'bad'); return; }
+    haptic('light');
+    savePlan({ title: r.name, focus: r.plan.focus, estMinutes: r.plan.estMinutes, items });
+    navigate('#/entrenar');
+  }
+  function openSaved(r) {
+    sheet({
+      title: r.name,
+      actions: [
+        { label: 'Empezar', style: 'primary', onClick: () => { startSaved(r); } },
+        {
+          label: 'Eliminar', style: 'danger', onClick: () => {
+            store.update((s) => { s.savedRoutines = (s.savedRoutines || []).filter((x) => x.id !== r.id); });
+            drawSaved();
+          },
+        },
+      ],
+    });
+  }
+  function drawSaved() {
+    const list = store.get().savedRoutines || [];
+    if (!list.length) { savedHost.replaceChildren(); return; }
+    savedHost.replaceChildren(
+      h('div', { class: 'title2 saved-t' }, 'Mis rutinas'),
+      h('div', { class: 'saved' }, list.map((r) => {
+        let timer = 0; let long = false;
+        const el = h('div', { class: 'scard', role: 'button', tabindex: '0' },
+          h('div', { class: 'sn' }, r.name),
+          h('div', { class: 'sm' }, (r.plan.estMinutes || 0) + ' min · ' + r.plan.items.length + ' ejerc.'),
+          h('button', { class: 'more', type: 'button', 'aria-label': 'Opciones', on: { click: (e) => { e.stopPropagation(); openSaved(r); } } }, icon('more', 22)));
+        const clear = () => { clearTimeout(timer); timer = 0; };
+        el.addEventListener('pointerdown', () => { long = false; clear(); timer = setTimeout(() => { long = true; haptic('warning'); openSaved(r); }, 550); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => el.addEventListener(ev, clear));
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
+        el.addEventListener('click', () => { if (long) { long = false; return; } startSaved(r); });
+        return el;
+      })));
+  }
+
+  function generatePlan({ avoid = [] } = {}) {
     plan = null;
     try {
       if (!routine || !routine.generate) throw new Error('sin motor');
       const s = store.get();
-      plan = routine.generate({ focus: prefs.focus, minutes: prefs.minutes, profile: s.profile, gym: s.gym, state: s });
+      plan = routine.generate({ focus: prefs.focus, minutes: prefs.minutes, profile: s.profile, gym: s.gym, state: s, seed, avoid });
+      // Calienta la caché sin conexión con las fotos/guías de la rutina
+      if (plan && plan.items) prefetchExercises(plan.items.map((i) => i.exerciseId));
     } catch (e) {
       console.warn('[home] generate falló', e);
       plan = null;
@@ -104,15 +194,15 @@ export async function render(root) {
 
   const focusRow = h('div', { class: 'hscroll' });
   function drawFocus() {
-    focusRow.replaceChildren(...FOCUS.map(([id, label]) => h('button', {
+    focusRow.replaceChildren(...focusList(sex).map(([id, label]) => h('button', {
       class: 'pick' + (prefs.focus === id ? ' on' : ''), type: 'button',
-      on: { click: () => { haptic('light'); prefs.focus = id; savePrefs(prefs); drawFocus(); generatePlan(); } },
+      on: { click: () => { haptic('light'); prefs.focus = id; savePrefs(prefs); seed = 0; drawFocus(); generatePlan(); } },
     }, label)));
   }
   drawFocus();
 
   const seg = segmented([{ value: 30, label: '30 min' }, { value: 45, label: '45 min' }, { value: 60, label: '60 min' }], prefs.minutes,
-    (v) => { prefs.minutes = v; savePrefs(prefs); generatePlan(); });
+    (v) => { prefs.minutes = v; savePrefs(prefs); seed = 0; generatePlan(); });
 
   // Recuperación
   let recCard = null;
@@ -131,8 +221,9 @@ export async function render(root) {
     } catch (e) { console.warn('[home] recuperación', e); }
   }
 
-  const view = h('div', null, greet, planHost, h('div', { class: 'ctrl' }, focusRow, seg), recCard);
+  const view = h('div', null, greet, planHost, h('div', { class: 'ctrl' }, focusRow, seg), savedHost, recCard);
   root.classList.add('has-bar');
   root.replaceChildren(view, bar);
+  drawSaved();
   generatePlan();
 }
