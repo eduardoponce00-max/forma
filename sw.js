@@ -1,12 +1,12 @@
 // Forma service worker. Rutas relativas al scope.
-const VERSION = 'forma-v1';
+const VERSION = 'forma-v2';
 const VENDOR_CACHE = 'forma-vendor-v1';
 
 const IMG_IDS = ['Band_Assisted_Pull-Up', 'Barbell_Bench_Press_-_Medium_Grip', 'Barbell_Squat', 'Bent_Over_Barbell_Row', 'Bodyweight_Squat', 'Butt_Lift_Bridge', 'Dumbbell_Bicep_Curl', 'Dumbbell_Lunges', 'Dumbbell_Shoulder_Press', 'Leg_Extensions', 'Leg_Press', 'Leverage_Chest_Press', 'Plank', 'Pushups', 'Romanian_Deadlift', 'Seated_Cable_Rows', 'Seated_Leg_Curl', 'Side_Lateral_Raise', 'Triceps_Pushdown_-_Rope_Attachment', 'Wide-Grip_Lat_Pulldown'];
 
 const SHELL = [
   './', 'index.html', 'css/app.css',
-  'js/app.js', 'js/ui.js', 'js/icons.js', 'js/store.js', 'js/motion.js', 'js/body.js', 'js/body-data.js',
+  'js/app.js', 'js/ui.js', 'js/icons.js', 'js/store.js', 'js/motion.js', 'js/guide.js', 'js/data/poses.js', 'js/data/guides.js', 'js/body.js', 'js/body-data.js',
   'js/data/exercises.js', 'js/data/equipment.js',
   'js/engine/routine.js', 'js/engine/pose.js', 'js/engine/rules.js',
   'js/views/onboarding.js', 'js/views/home.js', 'js/views/library.js', 'js/views/exercise.js',

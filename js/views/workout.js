@@ -2,6 +2,7 @@
 import { h, icon, mount, sheet, toast, haptic, speak, beep, keepAwake, navigate, fmtTime, stepper, muscleChips } from '../ui.js';
 import { store } from '../store.js';
 import { motionViewer } from '../motion.js';
+import { guideViewer } from '../guide.js';
 import { getExercise } from '../data/exercises.js';
 import { MACHINES } from '../data/equipment.js';
 import { suggestWeight, afterSet, finishSession, alternatives, plates, warmup } from '../engine/routine.js';
@@ -502,9 +503,11 @@ export function render(root, params = {}) {
   /* ---------- hojas ---------- */
   function openInfo(ex) {
     dropViewer(infoViewer);
-    infoViewer = makeViewer(ex, { autoplay: true });
+    const gv = guideViewer(ex, { mode: 'steps', autoplay: true });
+    viewers.add(gv);
+    infoViewer = gv;
     const list = (items, cls, ic) => h('ul', { class: cls }, items.map(t => h('li', null, icon(ic, 20), t)));
-    sheet({
+    const infoSheet = sheet({
       title: ex.name,
       content: h('div', { class: 'wk-info' },
         infoViewer.el,
@@ -515,6 +518,7 @@ export function render(root, params = {}) {
         ex.breath ? h('div', { class: 'br' }, ex.breath) : null),
       actions: []
     });
+    infoSheet.onClose = () => { dropViewer(gv); if (infoViewer === gv) infoViewer = null; };
   }
 
   function editSetup(m) {

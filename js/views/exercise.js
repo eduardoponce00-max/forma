@@ -1,6 +1,6 @@
-import { h, icon, chip, muscleChips, stepper, bottomBar, navigate, speak, toast, emptyState, equipIcon, levelDots, savePlan, haptic } from '../ui.js';
+import { h, icon, chip, muscleChips, stepper, bottomBar, navigate, speak, toast, emptyState, equipIcon, levelDots, savePlan, haptic, segmented } from '../ui.js';
 import { store } from '../store.js';
-import { motionViewer } from '../motion.js';
+import { guideViewer } from '../guide.js';
 import { getExercise } from '../data/exercises.js';
 import { EQUIP, MACHINES } from '../data/equipment.js';
 
@@ -53,8 +53,9 @@ export async function render(root, params = {}) {
   const machine = ex.machine ? MACHINES.find((m) => m.id === ex.machine) : null;
   const eq = EQUIP.find((e) => e.id === ex.equip);
 
-  const viewer = motionViewer(ex, { autoplay: true });
+  const viewer = guideViewer(ex, { autoplay: true });
   viewer.el.classList.add('mv-hero');
+  try { await viewer.ready; } catch (e) { /* sin guía */ }
   const voiceBtn = h('button', { class: 'icon-btn glass', type: 'button', 'aria-label': 'Escuchar', on: { click: () => { haptic('light'); speak(ex.voice); } } }, icon('volume', 24));
   const backBtn = h('button', { class: 'icon-btn glass', type: 'button', 'aria-label': 'Atrás', on: { click: () => { if (history.length > 1) history.back(); else navigate('#/ejercicios'); } } }, icon('chevron-left', 26));
   const hero = h('div', { class: 'hero' }, viewer.el, h('div', { class: 'hero-btns' }, backBtn, voiceBtn));
@@ -66,7 +67,32 @@ export async function render(root, params = {}) {
       levelDots(ex.level)),
     h('div', { style: 'margin-top:8px' }, muscleChips(ex)));
 
-  const parts = [hero, head];
+  const parts = [hero];
+  if (viewer.hasSteps) {
+    const seg = segmented([{ value: 'move', label: 'Movimiento' }, { value: 'steps', label: 'Paso a paso' }], 'move', (v) => {
+      viewer.setMode(v);
+      haptic('light');
+    });
+    parts.push(h('div', { class: 'gd-seg', style: 'margin:12px 0 0' }, seg));
+    const list = h('div', { class: 'gd-steplist', style: 'margin-top:12px;background:var(--s1);border-radius:20px;padding:4px 16px' },
+      viewer.steps.map((s, i) => h('button', {
+        type: 'button',
+        style: 'display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:left;padding:8px 0;font:500 17px/22px var(--font);color:var(--t1)',
+        on: {
+          click: () => {
+            seg.setValue('steps');
+            viewer.setMode('steps');
+            viewer.setStep(i);
+            hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            haptic('light');
+          },
+        },
+      },
+      h('span', { style: 'flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 15px/1 var(--font);background:' + (s.kind === 'avoid' ? 'var(--c-bad);color:#fff' : 'var(--c-ok);color:#000') }, String(i + 1)),
+      h('span', null, s.t))));
+    parts.push(list);
+  }
+  parts.push(head);
   if (ex.setup && ex.setup.length) parts.push(section('settings', 'Ajuste', ex.setup, 'neutral'));
   parts.push(section('check', 'Claves', ex.cues || [], 'ok'));
   parts.push(section('x', 'Errores', ex.errors || [], 'bad'));
