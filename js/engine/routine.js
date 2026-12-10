@@ -118,6 +118,7 @@ export function finishSession(state, session) {
     else if (failed) next = Math.max(step, work - step);
     state.nextWeight[ex.id] = roundWeight(next, ex);
   }
+  try { advancePlan(state, rec); } catch (e) { console.warn('[plan] avance', e); }
   return rec;
 }
 
@@ -274,6 +275,9 @@ function score(ex, patIdx, patLen, ctx) {
   if (ctx.recent[0] && ctx.recent[0].has(ex.id)) s -= 3; // variedad respecto a la última sesión
   else if (ctx.recent[1] && ctx.recent[1].has(ex.id)) s -= 1;
   if (ctx.avoid && ctx.avoid.has(ex.id)) s -= 12;       // "Otra": evita lo de la variante anterior si hay alternativa
+  if (ctx.prefer) s += ctx.prefer.includes(ex.equip) ? 12 : -4;             // variantes de rutina: énfasis de equipo
+  if (ctx.bias === 'compound') s += ex.kind === 'compound' ? 6 : -3;        // variante "Fuerza"
+  else if (ctx.bias === 'isolation') s += ex.kind === 'isolation' ? 6 : -4; // variante "Pump"
   s += meanRec(ctx.rec, ex.primary.length ? ex.primary : ['abs']) * 2; // prefiere músculos descansados
   return s;
 }
@@ -371,7 +375,24 @@ function buildItem(ex, ctx, sets) {
           |{muscles}|{equip}|{machine}
    seed (opcional): otra variante reproducible (sin seed = la mejor). avoid (opcional): ids a evitar si hay alternativa.
    → {title, focus, seed, estMinutes, items} */
-export function generate({ focus = 'auto', minutes = 45, profile, gym, state, seed = 0, avoid = [] } = {}) {
+// Ajuste al tiempo: primero baja series de aislamiento a 2, luego quita el último ejercicio (mínimo 3).
+function trimToTime(items, minutes, keepCount) {
+  while (items.length && estimateMinutes(items) > minutes) {
+    let i = -1;
+    for (let k = items.length - 1; k >= 0; k--) {
+      const ex = getExercise(items[k].exerciseId);
+      if (ex.kind === 'isolation' && items[k].sets > 2) { i = k; break; }
+    }
+    if (i >= 0) items[i].sets--;
+    else if (items.length > 3 && !keepCount) items.pop();
+    else break;
+  }
+  return items;
+}
+
+/* Opciones extra (opcionales, para variantes de rutina): only = [equip] restringe el equipo del trabajo principal;
+   prefer = [equip] lo favorece sin excluir; bias = 'compound'|'isolation'. */
+export function generate({ focus = 'auto', minutes = 45, profile, gym, state, seed = 0, avoid = [], only = null, prefer = null, bias = null } = {}) {
   state = state || {};
   profile = profile || state.profile || {};
   gym = gym || state.gym || {};
@@ -384,7 +405,8 @@ export function generate({ focus = 'auto', minutes = 45, profile, gym, state, se
     profile, state, level, sex: profile.sex,
     glutePref: key === 'full' || key === 'lower' || key === 'legs' || key === 'glute',
     // trabajo principal: solo fuerza, disponible y de nivel adecuado
-    pool: EXERCISES.filter(ex => catOf(ex) === 'fuerza' && ex.level <= maxLevel && avail(ex)),
+    pool: EXERCISES.filter(ex => catOf(ex) === 'fuerza' && ex.level <= maxLevel && avail(ex) && (!only || only.includes(ex.equip))),
+    prefer, bias,
     recent: lastSessionIds(state, 2),
     rec: recovery(state),
     avoid: new Set(avoid || []),
@@ -427,17 +449,7 @@ export function generate({ focus = 'auto', minutes = 45, profile, gym, state, se
     if (st) items.push(buildItem(st, ctx, 2));
   }
 
-  // Ajuste al tiempo: primero baja series de aislamiento a 2, luego quita el último ejercicio (mínimo 3).
-  while (items.length && estimateMinutes(items) > minutes) {
-    let i = -1;
-    for (let k = items.length - 1; k >= 0; k--) {
-      const ex = getExercise(items[k].exerciseId);
-      if (ex.kind === 'isolation' && items[k].sets > 2) { i = k; break; }
-    }
-    if (i >= 0) items[i].sets--;
-    else if (items.length > 3 && !setsOverride) items.pop();
-    else break;
-  }
+  trimToTime(items, minutes, !!setsOverride);
   return { title: titleFor(resolved), focus: resolved, seed: seed || 0, estMinutes: estimateMinutes(items), items };
 }
 
@@ -470,4 +482,272 @@ export function alternatives(exerciseId, profile, gym, n = 3) {
     .sort((a, b) => b.r - a.r)
     .slice(0, n)
     .map(x => x.ex);
+}
+
+/* =====================================================================
+   Rutinas por zona (menú "Rutinas") y plan por bloques (periodización)
+   ===================================================================== */
+
+// Para mostrar/arrancar: añade peso sugerido y calentamiento a items {exerciseId, sets, reps, rest}.
+export function prepareItems(items, state) {
+  const profile = (state && state.profile) || {};
+  return (items || []).map(i => {
+    const ex = getExercise(i.exerciseId);
+    if (!ex) return null;
+    const weight = suggestWeight(ex.id, state, profile);
+    return Object.assign({}, i, { weight, warmup: warmup(weight, ex) });
+  }).filter(Boolean);
+}
+
+const slim = it => ({ exerciseId: it.exerciseId, sets: it.sets, reps: it.reps.slice(), rest: it.rest });
+const isStretch = it => { const ex = getExercise(it.exerciseId); return !!ex && catOf(ex) === 'estiramiento'; };
+const workCount = items => items.filter(it => !isStretch(it)).length;
+const sigOf = (profile, gym) => [
+  ((gym && gym.equip) || []).slice().sort().join(','), ((gym && gym.machines) || []).slice().sort().join(','),
+  (profile && profile.sex) || '', (profile && profile.level) || 1,
+].join('|');
+
+// Cambia series/repeticiones/descanso según un esquema. Ejercicios por tiempo no se tocan.
+function applyScheme(items, sch, level) {
+  if (!sch) return items;
+  return items.map(it => {
+    const ex = getExercise(it.exerciseId);
+    if (!ex || ex.type === 'time' || (sch.loadedOnly && !ex.start)) return it;
+    const compound = ex.kind === 'compound';
+    const out = Object.assign({}, it);
+    out.reps = (compound ? sch.reps : (sch.isoReps || sch.reps)).slice();
+    out.rest = compound ? sch.rest : Math.min(sch.rest, 75);
+    if (compound && sch.compoundSets && level === 2) out.sets = Math.max(out.sets || 0, sch.compoundSets);
+    return out;
+  });
+}
+
+/* ---------- zonas ---------- */
+export const ZONES = [
+  { id: 'glute', name: 'Glúteo', side: 'back', muscles: ['gluteal'] },
+  { id: 'legs', name: 'Pierna', side: 'front', muscles: ['quadriceps', 'hamstring', 'adductors', 'calves'] },
+  { id: 'hamstring', name: 'Femoral', side: 'back', muscles: ['hamstring'] },
+  { id: 'lower', name: 'Tren inferior', side: 'front', muscles: LOWER },
+  { id: 'chest', name: 'Pecho', side: 'front', muscles: ['chest'] },
+  { id: 'back', name: 'Espalda', side: 'back', muscles: ['upper-back', 'lower-back', 'trapezius'] },
+  { id: 'shoulder', name: 'Hombro', side: 'front', muscles: ['deltoids'] },
+  { id: 'arms', name: 'Brazos', side: 'front', muscles: ['biceps', 'triceps', 'forearm'] },
+  { id: 'abs', name: 'Abdomen', side: 'front', muscles: ['abs', 'obliques'] },
+  { id: 'upper', name: 'Tren superior', side: 'front', muscles: ['chest', 'deltoids', 'biceps', 'triceps'] },
+  { id: 'push', name: 'Empuje', side: 'front', muscles: ['chest', 'deltoids', 'triceps'] },
+  { id: 'pull', name: 'Jalón', side: 'back', muscles: ['upper-back', 'biceps', 'trapezius'] },
+  { id: 'full', name: 'Cuerpo completo', side: 'front', muscles: ['chest', 'quadriceps', 'abs', 'deltoids'] },
+];
+const ZONE_ORDER_F = ['glute', 'legs', 'lower', 'hamstring', 'full', 'upper', 'push', 'pull', 'chest', 'back', 'shoulder', 'arms', 'abs'];
+const ZONE_ORDER_M = ['full', 'upper', 'chest', 'back', 'shoulder', 'arms', 'legs', 'lower', 'abs', 'push', 'pull', 'glute', 'hamstring'];
+export const zoneById = id => ZONES.find(z => z.id === id) || null;
+export function zonesFor(sex) {
+  return (sex === 'f' ? ZONE_ORDER_F : ZONE_ORDER_M).map(zoneById).filter(Boolean);
+}
+
+/* ---------- variantes por zona ---------- */
+const FREE = ['barbell', 'dumbbell', 'kettlebell', 'ezbar'];
+const VARIANTS = [
+  { id: 'machines', label: 'Máquinas', note: 'Guiadas y fáciles de controlar', only: ['machine', 'cable'], soft: ['machine', 'cable'] },
+  { id: 'free', label: 'Peso libre', note: 'Barra y mancuernas', only: FREE, soft: FREE },
+  { id: 'body', label: 'Bandas y peso corporal', note: 'Sin máquinas', only: ['bodyweight', 'band', 'fitball', 'medball'] },
+  { id: 'strength', label: 'Fuerza', note: 'Compuestos pesados, pocas reps', bias: 'compound', scheme: { reps: [4, 6], rest: 150, compoundSets: 4, loadedOnly: true } },
+  { id: 'pump', label: 'Pump', note: 'Aislamiento y muchas reps', bias: 'isolation', scheme: { reps: [12, 15], rest: 60 } },
+  { id: 'express', label: 'Express', note: 'Lo esencial en 30 min', minutes: 30 },
+];
+
+const variantCache = new Map();
+
+/* routineVariants({zone, profile, gym, state}) → [{id, name, label, note, focus, estMinutes, items:[{exerciseId,sets,reps,rest}]}]
+   Determinista (no depende del historial); solo con ejercicios disponibles en el gym. Oculta variantes con < 3 ejercicios. */
+export function routineVariants({ zone, profile, gym, state } = {}) {
+  profile = profile || (state && state.profile) || {};
+  gym = gym || (state && state.gym) || {};
+  const z = zoneById(zone);
+  if (!z) return [];
+  const ck = z.id + '#' + sigOf(profile, gym);
+  if (variantCache.has(ck)) return variantCache.get(ck).map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({}, i, { reps: i.reps.slice() })) }));
+  const level = profile.level === 2 ? 2 : 1;
+  const found = [];
+  const used = new Set();
+  const seen = new Set();
+  for (const v of VARIANTS) {
+    const run = extra => generate(Object.assign({ focus: z.id, minutes: v.minutes || 45, profile, gym, state: {}, avoid: [...used] }, extra));
+    let g = null;
+    try {
+      if (v.only) {
+        g = run({ only: v.only });
+        if (workCount(g.items) < 3 && v.soft) g = run({ prefer: v.soft });
+      } else {
+        g = run({ bias: v.bias || null });
+      }
+    } catch (e) { g = null; }
+    if (!g) continue;
+    let items = applyScheme(g.items.map(slim), v.scheme, level);
+    items = trimToTime(items, v.minutes || 45, false);
+    if (workCount(items) < 3) continue;
+    const sig = items.map(i => i.exerciseId).sort().join(',');
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    items.forEach(i => used.add(i.exerciseId));
+    found.push({ v, items });
+  }
+  const out = found.map((f, i) => {
+    const name = `${z.name} ${String.fromCharCode(65 + i)} — ${f.v.label}`;
+    return { id: z.id + '-' + f.v.id, name, label: f.v.label, note: f.v.note, title: name, focus: z.id, estMinutes: estimateMinutes(f.items), items: f.items };
+  });
+  variantCache.set(ck, out);
+  return out.map(v => Object.assign({}, v, { items: v.items.map(i => Object.assign({}, i, { reps: i.reps.slice() })) }));
+}
+
+/* ---------- plan por bloques ---------- */
+export const BLOCK_WEEKS = 5;
+export const PLAN_STYLES = [
+  { id: 'full', name: 'Cuerpo completo', note: 'Todo el cuerpo cada día' },
+  { id: 'ul', name: 'Superior-Inferior', note: 'Alterna torso y piernas' },
+  { id: 'ppl', name: 'Empuje-Jalón-Pierna', note: 'Un grupo por día' },
+  { id: 'glute', name: 'Glúteo y pierna', note: 'Enfocado en tren inferior' },
+];
+const SPLITS = {
+  full: { 2: ['full', 'full'], 3: ['full', 'full', 'full'], 4: ['full', 'full', 'full', 'full'], 5: ['full', 'full', 'full', 'full', 'full'] },
+  ul: { 2: ['upper', 'lower'], 3: ['upper', 'lower', 'full'], 4: ['upper', 'lower', 'upper', 'lower'], 5: ['upper', 'lower', 'upper', 'lower', 'full'] },
+  ppl: { 2: ['upper', 'legs'], 3: ['push', 'pull', 'legs'], 4: ['push', 'pull', 'legs', 'upper'], 5: ['push', 'pull', 'legs', 'upper', 'legs'] },
+  glute: { 2: ['glute', 'legs'], 3: ['glute', 'upper', 'legs'], 4: ['glute', 'upper', 'legs', 'glute'], 5: ['glute', 'upper', 'legs', 'glute', 'full'] },
+};
+// Bloque 1 volumen 10–12, bloque 2 fuerza 6–8, bloque 3 resistencia 12–15, y se repite.
+export const BLOCK_SCHEMES = [
+  { name: 'Volumen', reps: [10, 12], isoReps: [10, 12], rest: 75, loadedOnly: false },
+  { name: 'Fuerza', reps: [6, 8], isoReps: [8, 10], rest: 120, compoundSets: 4, loadedOnly: true },
+  { name: 'Resistencia', reps: [12, 15], isoReps: [12, 15], rest: 60, loadedOnly: false },
+];
+export const schemeFor = block => BLOCK_SCHEMES[(Math.max(1, block) - 1) % BLOCK_SCHEMES.length];
+export const blockNote = () => `Cada ${BLOCK_WEEKS} semanas cambiamos ejercicios y repeticiones para seguir progresando`;
+const fmtReps = r => `${r[0]}–${r[1]}`;
+
+// Sustituye ejercicios a evitar por la mejor alternativa disponible (mismo patrón/músculo, mismo tipo).
+function swapAvoided(items, avoidSet, profile, gym) {
+  const taken = new Set(items.map(i => i.exerciseId));
+  return items.map(it => {
+    if (!avoidSet.has(it.exerciseId)) return it;
+    const cur = getExercise(it.exerciseId);
+    const alt = alternatives(it.exerciseId, profile, gym, 10).find(a => !avoidSet.has(a.id) && !taken.has(a.id) && a.type === cur.type);
+    if (!alt) return it;
+    taken.delete(it.exerciseId); taken.add(alt.id);
+    return Object.assign({}, it, { exerciseId: alt.id });
+  });
+}
+
+function buildDays(p, profile, gym, prevIds) {
+  const keys = (SPLITS[p.style] || SPLITS.full)[p.daysPerWeek] || SPLITS.full[3];
+  const styleIdx = Math.max(0, PLAN_STYLES.findIndex(s => s.id === p.style));
+  const level = profile.level === 2 ? 2 : 1;
+  const scheme = schemeFor(p.block);
+  const total = {}, count = {}, usedByKey = {};
+  keys.forEach(k => { total[k] = (total[k] || 0) + 1; });
+  return keys.map((key, i) => {
+    const seen = usedByKey[key] || (usedByKey[key] = new Set());
+    const avoidSet = new Set([...prevIds, ...seen]);
+    const seed = p.block * 1000 + (i + 1) * 37 + styleIdx * 7 + 1;     // determinista por bloque/día/estilo
+    const g = generate({ focus: key, minutes: 50, profile, gym, state: {}, seed, avoid: [...avoidSet] });
+    let items = swapAvoided(g.items.map(slim), avoidSet, profile, gym);
+    items = trimToTime(applyScheme(items, scheme, level), 50, false);
+    items.forEach(it => seen.add(it.exerciseId));
+    const n = (count[key] = (count[key] || 0) + 1);
+    const title = (TITLES[key] || 'Entreno') + (total[key] > 1 ? ' ' + String.fromCharCode(64 + n) : '');
+    return { key, title, estMinutes: estimateMinutes(items), items };
+  });
+}
+
+/* createPlan({style, days, profile, gym}) → objeto para state.plan (bloque 1, semana 1, día 1). */
+export function createPlan({ style = 'full', days = 3, profile, gym } = {}) {
+  profile = profile || {}; gym = gym || {};
+  days = Math.min(5, Math.max(2, +days || 3));
+  if (!SPLITS[style]) style = 'full';
+  const p = {
+    active: true, style, daysPerWeek: days, block: 1, blockWeeks: BLOCK_WEEKS, week: 1, day: 1, done: 0,
+    startedAt: new Date().toISOString(), started: null, prevIds: [], gymSig: sigOf(profile, gym), days: [],
+  };
+  p.days = buildDays(p, profile, gym, new Set());
+  return p;
+}
+
+// Regenera los días si cambió el gym/perfil o algún ejercicio ya no está disponible. true si hubo cambios.
+export function refreshPlan(state) {
+  const p = state && state.plan;
+  if (!p || !p.active || !Array.isArray(p.days)) return false;
+  const profile = state.profile || {}, gym = state.gym || {};
+  const sig = sigOf(profile, gym);
+  const full = Object.assign({}, profile, { gym });
+  const stale = p.gymSig !== sig || p.days.length !== p.daysPerWeek ||
+    p.days.some(d => d.items.some(i => { const ex = getExercise(i.exerciseId); return !ex || !isAvailable(ex, full); }));
+  if (!stale) return false;
+  p.days = buildDays(p, profile, gym, new Set(p.prevIds || []));
+  p.gymSig = sig;
+  return true;
+}
+
+/* El entreno que toca hoy según el plan, listo para arrancar (con pesos), o null. */
+export function planToday(state) {
+  const p = state && state.plan;
+  if (!p || !p.active || !Array.isArray(p.days)) return null;
+  const d = p.days[p.day - 1];
+  if (!d || !d.items.length) return null;
+  const items = prepareItems(d.items, state);
+  if (!items.length) return null;
+  return Object.assign({ title: d.title, focus: d.key, estMinutes: estimateMinutes(items), items }, planSummary(state));
+}
+
+export function planSummary(state) {
+  const p = state && state.plan;
+  if (!p || !p.active) return null;
+  const sch = schemeFor(p.block);
+  return {
+    block: p.block, week: p.week, weeks: p.blockWeeks, day: p.day, days: p.daysPerWeek,
+    label: `Día ${p.day} de ${p.daysPerWeek}`, weekLabel: `Semana ${p.week} de ${p.blockWeeks}`,
+    scheme: sch.name, reps: fmtReps(sch.reps), note: blockNote(),
+    progress: ((p.week - 1) * p.daysPerWeek + (p.day - 1)) / (p.blockWeeks * p.daysPerWeek),
+  };
+}
+
+// Pasa al siguiente bloque: ejercicios distintos (si hay alternativa) y otro esquema de repeticiones.
+export function nextBlock(state) {
+  const p = state && state.plan;
+  if (!p || !p.active) return false;
+  const profile = state.profile || {}, gym = state.gym || {};
+  const prev = new Set();
+  p.days.forEach(d => d.items.forEach(i => prev.add(i.exerciseId)));
+  const old = schemeFor(p.block);
+  p.block += 1; p.week = 1; p.day = 1; p.started = null; p.startedAt = new Date().toISOString();
+  p.prevIds = [...prev];
+  p.days = buildDays(p, profile, gym, prev);
+  p.gymSig = sigOf(profile, gym);
+  // Ajusta la carga de los ejercicios que se repiten al nuevo rango de repeticiones (aprox. Epley).
+  const sch = schemeFor(p.block);
+  const mid = r => (r[0] + r[1]) / 2;
+  const factor = Math.min(1.15, Math.max(0.8, (1 + mid(old.reps) / 30) / (1 + mid(sch.reps) / 30)));
+  state.nextWeight = state.nextWeight || {};
+  const ids = new Set(p.days.flatMap(d => d.items.map(i => i.exerciseId)));
+  ids.forEach(id => {
+    const ex = getExercise(id);
+    if (!ex || !ex.start || ex.type === 'time') return;
+    const hadData = (state.nextWeight[id] > 0) || (state.lastPerf && state.lastPerf[id]);
+    if (!hadData) return;
+    state.nextWeight[id] = roundWeight(suggestWeight(id, state, profile) * factor, ex);
+  });
+  return true;
+}
+
+// Al cerrar una sesión: si venía del plan (p.started) y se hizo al menos la mitad, avanza al siguiente día.
+function advancePlan(state, rec) {
+  const p = state.plan;
+  if (!p || !p.active || !p.started) return;
+  const done = new Set((rec.exercises || []).filter(e => (e.sets || []).some(s => s && s.r > 0)).map(e => e.exerciseId));
+  const ids = p.started.ids || [];
+  if (!ids.length || ids.filter(id => done.has(id)).length < Math.ceil(ids.length / 2)) return;
+  p.done = (p.done || 0) + 1;
+  p.started = null;
+  p.lastDate = rec.date;
+  if (p.day < p.daysPerWeek) p.day += 1;
+  else { p.day = 1; p.week += 1; }
+  if (p.week > p.blockWeeks) nextBlock(state);
 }

@@ -2,7 +2,7 @@ import { EQUIP, MACHINES } from './data/equipment.js';
 
 const KEY = 'forma.v1';
 // Sube este número al añadir equipo/máquinas nuevas o cambiar la forma del estado.
-const SCHEMA = 4;
+const SCHEMA = 5;
 // Ids que ya existían antes de que se guardara `gym.seen` (v1-v3).
 const LEGACY_EQUIP = ['machine', 'cable', 'barbell', 'dumbbell', 'bodyweight', 'band'];
 const LEGACY_MACHINES = ['leg-press', 'leg-extension', 'leg-curl', 'chest-press', 'lat-pulldown', 'cable-row', 'cable-tower', 'squat-rack', 'bench', 'pullup-bar'];
@@ -23,6 +23,8 @@ function defaults() {
     muscleLog: {},
     technique: [],
     savedRoutines: [],
+    // Plan por bloques (apagado por defecto). Ver engine/routine.js: createPlan / planToday / nextBlock.
+    plan: { active: false },
   };
 }
 
@@ -46,6 +48,15 @@ function sanitize(s) {
   if (!Array.isArray(s.gym.equip)) s.gym.equip = d.gym.equip;
   if (!Array.isArray(s.gym.machines)) s.gym.machines = d.gym.machines;
   if (!Array.isArray(s.savedRoutines)) s.savedRoutines = [];
+  // Plan: si falta o está dañado, queda apagado (migración v5).
+  if (!isObj(s.plan)) s.plan = d.plan;
+  if (s.plan.active && (!Array.isArray(s.plan.days) || !s.plan.days.length || !(s.plan.daysPerWeek >= 2) || !(s.plan.blockWeeks >= 1))) s.plan = { active: false };
+  if (s.plan.active) {
+    s.plan.block = Math.max(1, +s.plan.block || 1);
+    s.plan.week = Math.min(s.plan.blockWeeks, Math.max(1, +s.plan.week || 1));
+    s.plan.day = Math.min(s.plan.daysPerWeek, Math.max(1, +s.plan.day || 1));
+    if (!Array.isArray(s.plan.prevIds)) s.plan.prevIds = [];
+  }
   // Migración: lo nuevo del catálogo se añade seleccionado; lo que el usuario quitó se respeta.
   if (!isObj(s.gym.seen)) s.gym.seen = { equip: LEGACY_EQUIP.slice(), machines: LEGACY_MACHINES.slice() };
   for (const [key, all] of [['equip', EQUIP], ['machines', MACHINES]]) {
@@ -117,6 +128,32 @@ export const store = {
     try { window.dispatchEvent(new CustomEvent('forma:change')); } catch (e) { /* noop */ }
   },
   update(fn) { fn(this.get()); this.save(); },
+  /* Guarda una rutina en "Mis rutinas". plan: {title, focus, estMinutes, items}. name opcional.
+     → {name} si se guardó, {dup:true} si ya existía una con los mismos ejercicios. */
+  saveRoutine(plan, name) {
+    const key = (p) => p.items.map((i) => i.exerciseId).join(',');
+    const saved = this.get().savedRoutines || [];
+    if (saved.some((r) => key(r.plan) === key(plan))) return { dup: true };
+    const base = name || plan.title || 'Rutina';
+    const names = new Set(saved.map((r) => r.name));
+    let nm;
+    if (name) {
+      nm = name;
+      for (let k = 2; names.has(nm); k++) nm = name + ' ' + k;
+    } else {
+      let n = saved.filter((r) => (r.base || r.name) === base || String(r.name).startsWith(base + ' ')).length;
+      nm = base + ' ' + String.fromCharCode(65 + (n % 26));
+      while (names.has(nm)) { n++; nm = base + ' ' + String.fromCharCode(65 + (n % 26)) + (n >= 26 ? Math.floor(n / 26) : ''); }
+    }
+    this.update((s) => {
+      s.savedRoutines = s.savedRoutines || [];
+      s.savedRoutines.push({
+        id: 'r' + Date.now().toString(36), name: nm, base, created: new Date().toISOString(),
+        plan: { title: plan.title, focus: plan.focus, estMinutes: plan.estMinutes, items: plan.items.map((i) => ({ exerciseId: i.exerciseId, sets: i.sets, reps: i.reps, rest: i.rest })) },
+      });
+    });
+    return { name: nm };
+  },
   reset() {
     state = sanitize(defaults());
     persist();

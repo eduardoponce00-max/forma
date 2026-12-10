@@ -227,7 +227,7 @@ function pickVoice() {
   return voiceCache;
 }
 
-export function speak(text) {
+export function speak(text, { rate = 1 } = {}) {
   if (!text || !settings().voice || !('speechSynthesis' in window)) return;
   try {
     speechSynthesis.cancel();
@@ -235,7 +235,7 @@ export function speak(text) {
     const v = pickVoice();
     u.lang = v ? v.lang : 'es-MX';
     if (v) u.voice = v;
-    u.rate = 1.0;
+    u.rate = rate > 0 ? rate : 1.0;
     speechSynthesis.speak(u);
   } catch (e) { /* noop */ }
 }

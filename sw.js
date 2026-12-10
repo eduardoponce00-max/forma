@@ -1,18 +1,18 @@
 // Forma service worker. Rutas relativas al scope.
-const VERSION = 'forma-v4';
+const VERSION = 'forma-v5';
 const VENDOR_CACHE = 'forma-vendor-v1';
 // Fotos de ejercicios y guías JSON: caché persistente, cache-first, se guarda al verlas.
 // No se borra al subir VERSION (el activate la conserva).
 const MEDIA_CACHE = 'forma-media';
 
-const MACHINE_IDS = ['leg-press', 'hack-squat', 'smith', 'leg-extension', 'leg-curl', 'hip-abductor', 'hip-adductor', 'calf-machine', 'chest-press', 'pec-deck', 'shoulder-press-machine', 'lat-pulldown', 'cable-row', 'cable-tower', 'assisted-pullup', 'tbar-row', 'leverage-row', 'preacher', 'ab-machine', 'back-extension', 'pullup-bar', 'dip-station', 'bench', 'squat-rack', 'treadmill', 'bike', 'elliptical', 'rower', 'stair'];
+const MACHINE_IDS = ['leg-press', 'hack-squat', 'smith', 'leg-extension', 'leg-curl', 'hip-abductor', 'hip-adductor', 'calf-machine', 'chest-press', 'pec-deck', 'shoulder-press-machine', 'lat-pulldown', 'cable-row', 'cable-tower', 'assisted-pullup', 'tbar-row', 'leverage-row', 'preacher', 'ab-machine', 'back-extension', 'pullup-bar', 'dip-station', 'bench', 'squat-rack', 'treadmill', 'bike', 'elliptical', 'rower', 'stair', 'pendulum-squat', 'biceps-curl-machine', 'ghd', 'captains-chair', 'trx', 'plyo-box', 'sled', 'battle-ropes', 'air-bike'];
 
 const SHELL = [
   './', 'index.html', 'css/app.css',
   'js/app.js', 'js/dom-guard.js', 'js/ui.js', 'js/icons.js', 'js/store.js', 'js/motion.js', 'js/guide.js', 'js/data/poses.js', 'js/data/guides.js', 'js/body.js', 'js/body-data.js',
   'js/data/exercises.js', 'js/data/equipment.js',
   'js/engine/routine.js', 'js/engine/pose.js', 'js/engine/rules.js',
-  'js/views/onboarding.js', 'js/views/home.js', 'js/views/library.js', 'js/views/exercise.js',
+  'js/views/onboarding.js', 'js/views/home.js', 'js/views/routines.js', 'js/views/library.js', 'js/views/exercise.js',
   'js/views/settings.js', 'js/views/workout.js', 'js/views/technique.js',
   'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',

@@ -1,4 +1,4 @@
-import { h, icon, chip, muscleChips, stepper, bottomBar, navigate, speak, toast, emptyState, equipIcon, levelDots, savePlan, haptic, segmented } from '../ui.js';
+import { h, icon, chip, muscleChips, stepper, bottomBar, navigate, speak, toast, sheet, emptyState, equipIcon, levelDots, savePlan, haptic, segmented } from '../ui.js';
 import { store } from '../store.js';
 import { guideViewer } from '../guide.js';
 import { getExercise } from '../data/exercises.js';
@@ -92,6 +92,9 @@ export async function render(root, params = {}) {
       h('span', null, s.t))));
     parts.push(list);
   }
+  if (ex.analysis) {
+    parts.push(h('button', { class: 'btn btn-secondary', type: 'button', style: 'width:100%;margin-top:12px', on: { click: openRecord } }, icon('camera', 22), h('span', null, 'Grabarme')));
+  }
   parts.push(head);
   if (ex.setup && ex.setup.length) parts.push(section('settings', 'Ajuste', ex.setup, 'neutral'));
   parts.push(section('check', 'Claves', ex.cues || [], 'ok'));
@@ -111,11 +114,35 @@ export async function render(root, params = {}) {
   });
 
   const doNow = h('button', { class: 'btn btn-primary', type: 'button', on: { click: startNow } }, icon('play', 20), 'Hacer ahora');
-  const techBtn = h('button', { class: 'btn btn-secondary btn-icon', type: 'button', 'aria-label': 'Revisar técnica', on: { click: () => navigate('#/tecnica/' + ex.id) } }, icon('camera', 24));
 
   root.classList.add('flush', 'has-bar');
   // Sin análisis de video (estiramientos, cardio, pliometría, olímpicos…): sin botón de técnica.
-  root.replaceChildren(...parts, bottomBar(doNow, ex.analysis ? techBtn : null));
+  root.replaceChildren(...parts, bottomBar(doNow));
+
+  // "Grabarme": flujo de técnica en una hoja a pantalla casi completa (sin salir de la ficha)
+  let recSheet = null;
+  let recTq = null;
+  async function openRecord() {
+    if (recSheet) return;
+    haptic('light');
+    try { viewer.pause(); } catch (e) { /* noop */ }
+    let mod;
+    try { mod = await import('./technique.js'); } catch (e) { toast('No se pudo abrir', 'bad'); return; }
+    if (recSheet) return;
+    const host = h('div');
+    const sh = sheet({ content: host });
+    recSheet = sh;
+    sh.el.style.height = 'calc(100vh - 12px)';
+    sh.el.style.height = 'calc(100dvh - 12px)';
+    sh.el.style.maxHeight = 'calc(100vh - 12px)';
+    sh.el.style.maxHeight = 'calc(100dvh - 12px)';
+    sh.onClose = () => {
+      if (recTq) { recTq.destroy(); recTq = null; }
+      recSheet = null;
+      try { viewer.play(); } catch (e) { /* noop */ }
+    };
+    recTq = mod.mountTechnique(host, ex, { onClose: () => sh.close() });
+  }
 
   async function startNow() {
     let weight = null;
@@ -185,5 +212,5 @@ export async function render(root, params = {}) {
           m.alias ? h('div', { class: 'footnote t2' }, m.alias) : null),
         rows, input));
   }
-  return () => { viewer.destroy(); try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* noop */ } };
+  return () => { if (recSheet) recSheet.close(); viewer.destroy(); try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* noop */ } };
 }

@@ -49,6 +49,16 @@ export const MACHINES = [
   M('elliptical', 'Elíptica', 'cardio', '', []),
   M('rower', 'Remadora', 'cardio', 'Remo de cardio', []),
   M('stair', 'Escaladora', 'cardio', 'Escaleras', []),
+  // Añadidas desde wger / Wikimedia Commons (licencias libres)
+  M('pendulum-squat', 'Sentadilla péndulo', 'machine', 'Péndulo', ['Hombreras']),
+  M('biceps-curl-machine', 'Curl en máquina', 'machine', 'Bíceps sentado', ['Asiento']),
+  M('ghd', 'Glúteo-femoral', 'other', 'GHD', ['Rodillo']),
+  M('captains-chair', 'Silla romana', 'bodyweight', 'Elevación de piernas', []),
+  M('trx', 'TRX', 'bodyweight', 'Suspensión', ['Largo']),
+  M('plyo-box', 'Cajón', 'other', 'Saltos / step-up', ['Altura']),
+  M('sled', 'Trineo', 'other', 'Empujar / jalar', []),
+  M('battle-ropes', 'Cuerdas de batalla', 'other', 'Cuerdas', []),
+  M('air-bike', 'Bicicleta de aire', 'cardio', 'Air bike', ['Asiento']),
 ];
 
 export const equipById = (id) => EQUIP.find((e) => e.id === id) || null;

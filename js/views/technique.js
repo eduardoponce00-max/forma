@@ -11,6 +11,9 @@ const OK = '#30D158', BAD = '#FF453A';
 const CSS = `
 .tq{padding:12px 16px 32px;color:var(--text,#fff);max-width:640px;margin:0 auto}
 @media(min-width:390px){.tq{padding-left:20px;padding-right:20px}}
+.tq-emb .tq{padding:0 0 24px;max-width:none}
+.tq-emb .tq-top{margin-left:-12px}
+.tq-emb .tq-center{min-height:50vh}
 .tq-h1{font-size:34px;line-height:41px;font-weight:700;margin:8px 0 16px}
 .tq-h2{font-size:22px;line-height:28px;font-weight:700;margin:0}
 .tq-sub{font-size:13px;line-height:18px;color:var(--text2,rgba(235,235,245,.6));margin:24px 0 8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -122,8 +125,9 @@ function recentOrder() {
 
 const scoreClass = s => (s >= 80 ? 'ok' : s < 50 ? 'bad' : '');
 
-export function render(root, params = {}) {
+function createController(root, { embedded = false, onClose = null } = {}) {
   injectCss();
+  if (embedded) root.classList.add('tq-emb');
   let alive = true;
   let url = null;                  // object URL del video analizado
   let stopDraw = null;             // detiene el bucle de dibujo
@@ -175,7 +179,7 @@ export function render(root, params = {}) {
     const refHost = h('div', { class: 'tq-ref' });
     show(h('div', { class: 'tq' },
       h('div', { class: 'tq-top' },
-        h('button', { class: 'tq-icon-btn', 'aria-label': 'Atrás', on: { click: () => navigate('#/tecnica') } }, icon('chevron-left', 28)),
+        h('button', { class: 'tq-icon-btn', 'aria-label': embedded ? 'Cerrar' : 'Atrás', on: { click: () => { if (embedded) { if (onClose) onClose(); } else navigate('#/tecnica'); } } }, icon(embedded ? 'x' : 'chevron-left', 28)),
         h('h2', { class: 'tq-h2' }, ex.name)),
       pictogram(ex.camera),
       h('div', { class: 'tq-bullets' },
@@ -423,13 +427,28 @@ export function render(root, params = {}) {
     }
   }
 
-  // ---------- arranque ----------
-  const ex = params.id ? getExercise(params.id) : null;
-  if (ex && ex.analysis) showSetup(ex); else showPicker();
-
-  return function cleanup() {
-    alive = false;
-    teardownResult();
-    try { speechSynthesis.cancel(); } catch (e) {}
+  return {
+    showPicker, showSetup,
+    destroy() {
+      alive = false;
+      teardownResult();
+      try { speechSynthesis.cancel(); } catch (e) {}
+    },
   };
+}
+
+// Pestaña Técnica
+export function render(root, params = {}) {
+  const ctl = createController(root);
+  const ex = params.id ? getExercise(params.id) : null;
+  if (ex && ex.analysis) ctl.showSetup(ex); else ctl.showPicker();
+  return function cleanup() { ctl.destroy(); };
+}
+
+/** Monta el flujo completo (grabar/elegir video -> progreso -> resultado) en cualquier contenedor.
+ *  Devuelve { destroy } (limpia video, URL de objeto, temporizadores y voz). */
+export function mountTechnique(container, exercise, { onClose = null } = {}) {
+  const ctl = createController(container, { embedded: true, onClose });
+  ctl.showSetup(exercise);
+  return { destroy: ctl.destroy };
 }

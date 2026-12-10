@@ -85,7 +85,11 @@ function injectCss() {
 .gd-row1{display:flex;align-items:center;gap:12px;padding:0 4px;min-height:40px}
 .gd-num{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 17px/1 var(--font);background:var(--c-ok);color:#000;transition:background .25s}
 .gd-num.avoid{background:var(--c-bad);color:#fff}
-.gd-text{font:600 17px/22px var(--font);color:#fff;min-width:0}
+.gd-text{flex:1;font:600 17px/22px var(--font);color:#fff;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.gd-time{flex:none;display:none;flex-direction:column;padding:3px 10px;border-radius:12px;background:rgba(255,255,255,.14);font:600 12px/15px var(--font);color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gd-time.on{display:flex}
+.gd-slow{width:44px;height:44px;margin-left:2px}
+.gd-slow.on{background:#fff;color:#000}
 .gd-row2{display:flex;align-items:center;gap:0;margin-top:2px}
 .gd-nav{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:#fff;border-radius:50%;transition:transform .2s var(--ease),opacity .2s}
 .gd-nav:active{transform:scale(.88)}
@@ -94,7 +98,7 @@ function injectCss() {
 .gd-dots i{display:block;width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.35);transition:all .3s var(--ease)}
 .gd-dots i.on{width:22px;background:#fff}
 .gd-dots i.avoid.on{background:var(--c-bad)}
-.gd-guide{flex:none;height:48px;padding:0 16px;margin-left:4px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;background:#fff;color:#000;font:600 15px/18px var(--font);transition:transform .2s var(--ease)}
+.gd-guide{flex:none;height:48px;padding:0 14px;margin-left:2px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;background:#fff;color:#000;font:600 15px/18px var(--font);transition:transform .2s var(--ease)}
 .gd-guide:active{transform:scale(.95)}
 @media (prefers-reduced-motion:reduce){.gd-draw,.gd-fade,.gd-pop,.gd-pulse{animation:none}}
 `;
@@ -657,7 +661,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     } else {
       const to = f === 'B' ? 1 : 0;
       if (Math.abs(curP - to) < 0.001) { tween = null; draw(to, 0, -1); }
-      else tween = { a: curP, b: to, t0: performance.now(), dur: reduced ? 1 : 380 };
+      else tween = { a: curP, b: to, t0: performance.now(), dur: reduced ? 1 : 380 / speed };
     }
     kick();
   }
@@ -672,19 +676,42 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     kick();
   }
 
+  /* ---------- errores del ejercicio como pasos "evita" ---------- */
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function withErrors(base) {
+    const out = base.slice();
+    const seen = base.filter((s) => s.kind === 'avoid').flatMap((s) => [norm(s.t), norm((s.voice || '').replace(/^evita:?\s*/i, ''))]).filter(Boolean);
+    (Array.isArray(exercise.errors) ? exercise.errors : []).forEach((err) => {
+      const n = norm(err);
+      if (!n || seen.some((x) => x === n || (n.length > 10 && x.length > 10 && (x.includes(n) || n.includes(x))))) return;
+      seen.push(n);
+      out.push({ t: err, voice: 'Evita: ' + err, frame: 'B', kind: 'avoid', show: [] });
+    });
+    return out;
+  }
+
   /* ---------- barra de pasos ---------- */
-  let numEl; let textEl; let dotsEl; let prevBtn; let nextBtn; let guideBtn;
+  let numEl; let textEl; let dotsEl; let prevBtn; let nextBtn; let guideBtn; let timeEl; let slowBtn;
+  const lc = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+  const secs = (n) => fmt(n).replace('.', ',');
+  const secWord = (n) => secs(n) + (n === 1 ? ' segundo' : ' segundos');
+  // "Baja en 3 segundos… sube en 1 segundo" (respeta la velocidad: tortuga = el doble)
+  const timingSpeech = () => phase[0] + ' en ' + secWord(tempo[0] / speed) + '… ' + lc(phase[1]) + ' en ' + secWord(tempo[1] / speed);
+  const endp = (s) => (/[.!?…]$/.test(s) ? s : s + '.');
   function buildBar() {
     numEl = h('div', { class: 'gd-num' });
     textEl = h('div', { class: 'gd-text' });
+    timeEl = h('div', { class: 'gd-time', 'aria-hidden': 'true' }, h('span'), h('span'));
+    slowBtn = h('button', { class: 'gd-nav gd-slow', type: 'button', 'aria-label': 'Más lento', on: { click: () => { api.setSpeed(speed === 1 ? 0.5 : 1); haptic('light'); } } }, icon('turtle', 22));
+    slowBtn.classList.toggle('on', speed < 1);
     dotsEl = h('div', { class: 'gd-dots' }, steps.map((s) => h('i', { class: s.kind === 'avoid' ? 'avoid' : '' })));
     prevBtn = h('button', { class: 'gd-nav', type: 'button', 'aria-label': 'Paso anterior', on: { click: () => { stopGuide(); api.setStep(stepI - 1); haptic('light'); } } }, icon('chevron-left', 26));
     nextBtn = h('button', { class: 'gd-nav', type: 'button', 'aria-label': 'Paso siguiente', on: { click: () => { stopGuide(); api.setStep(stepI + 1); haptic('light'); } } }, icon('chevron-right', 26));
     guideBtn = h('button', { class: 'gd-guide', type: 'button', on: { click: () => (guiding ? stopGuide() : startGuide()) } });
     setGuideBtn();
     barEl.replaceChildren(
-      h('div', { class: 'gd-row1' }, numEl, textEl),
-      h('div', { class: 'gd-row2' }, prevBtn, dotsEl, nextBtn, guideBtn));
+      h('div', { class: 'gd-row1' }, numEl, textEl, timeEl),
+      h('div', { class: 'gd-row2' }, prevBtn, dotsEl, nextBtn, slowBtn, guideBtn));
   }
   function setGuideBtn() {
     if (!guideBtn) return;
@@ -696,6 +723,13 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     numEl.textContent = stepI + 1;
     numEl.classList.toggle('avoid', s.kind === 'avoid');
     textEl.textContent = s.t;
+    // píldora de tiempo: pasos de movimiento (y el primero mientras "Guíame" da el ritmo)
+    const showTime = s.frame === 'move' || (guiding && stepI === 0);
+    timeEl.classList.toggle('on', showTime);
+    if (showTime) {
+      timeEl.children[0].textContent = phase[0] + ' ' + secs(tempo[0] / speed) + ' s';
+      timeEl.children[1].textContent = phase[1] + ' ' + secs(tempo[1] / speed) + ' s';
+    }
     [...dotsEl.children].forEach((d, i) => d.classList.toggle('on', i === stepI));
     prevBtn.disabled = stepI === 0;
     nextBtn.disabled = stepI === steps.length - 1;
@@ -705,7 +739,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   function stopGuide() {
     guideId++;
     clearInterval(guideTimer); guideTimer = 0;
-    if (guiding) { guiding = false; setGuideBtn(); try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* noop */ } }
+    if (guiding) { guiding = false; setGuideBtn(); updateBar(); try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) { /* noop */ } }
   }
   function startGuide() {
     if (!steps.length) return;
@@ -715,7 +749,10 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
       if (id !== guideId || destroyed) return;
       api.setStep(i);
       const s = steps[i];
-      speak(s.voice || s.t);
+      let text = endp(s.voice || s.t);
+      if (s.frame === 'move') text += ' ' + timingSpeech() + '.';
+      else if (i === 0) text = 'Ritmo: ' + timingSpeech() + '. ' + text;
+      speak(text, { rate: speed < 1 ? 0.75 : 1 });
       const t0 = performance.now();
       let started = false;
       clearInterval(guideTimer);
@@ -724,7 +761,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
         const el2 = performance.now() - t0;
         const ss = 'speechSynthesis' in window ? (speechSynthesis.speaking || speechSynthesis.pending) : false;
         if (ss) started = true;
-        const done = started ? (!ss && el2 > 800) : el2 >= 3500;
+        const done = started ? (!ss && el2 > 800) : el2 >= (speed < 1 ? 5200 : 3500);
         if (done || el2 > 25000) {
           clearInterval(guideTimer); guideTimer = 0;
           setTimeout(() => {
@@ -743,13 +780,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     if (curMode === 'steps') { stopGuide(); api.setStep(stepI + 1 >= steps.length ? 0 : stepI + 1); haptic('light'); return; }
     api[playing ? 'pause' : 'play']();
   });
-  speedBtn.addEventListener('click', () => {
-    speed = speed === 1 ? 0.5 : 1;
-    speedBtn.classList.toggle('on', speed < 1);
-    lastLabel = '';
-    const s = segs();
-    setLabel(t < s[0] ? 0 : t < s[0] + s[1] ? 1 : t < s[0] + s[1] + s[2] ? 2 : 3);
-  });
+  speedBtn.addEventListener('click', () => api.setSpeed(speed === 1 ? 0.5 : 1));
   freezeBtn.addEventListener('click', () => {
     frozen = frozen === null ? 'A' : frozen === 'A' ? 'B' : null;
     applyFrozen();
@@ -776,7 +807,17 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
   Object.assign(api, {
     play() { playing = true; kick(); },
     pause() { playing = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } kick(); },
-    setSpeed(x) { speed = x; speedBtn.classList.toggle('on', x < 1); lastLabel = ''; },
+    setSpeed(x) {
+      speed = x;
+      speedBtn.classList.toggle('on', x < 1);
+      if (slowBtn) slowBtn.classList.toggle('on', x < 1);
+      lastLabel = '';
+      const s = segs();
+      setLabel(t < s[0] ? 0 : t < s[0] + s[1] ? 1 : t < s[0] + s[1] + s[2] ? 2 : 3);
+      updateBar();
+      kick();
+    },
+    getSpeed() { return speed; },
     setMode(m) {
       if (m === 'steps' && !api.hasSteps) m = 'move';
       stopGuide();
@@ -843,7 +884,7 @@ export function guideViewer(exercise, { mode = 'move', autoplay = true } = {}) {
     }
     // "Paso a paso" solo si hay pasos
     if (g && g.steps.length && api.hasPoses) {
-      steps = g.steps;
+      steps = withErrors(g.steps);
       api.steps = steps;
       api.hasSteps = true;
       buildBar();

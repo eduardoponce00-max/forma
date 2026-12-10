@@ -29,6 +29,8 @@ function parse(hash) {
       return { view: 'exercise', tab: 'ejercicios', depth: 2, params: { id: b } };
     case 'tecnica':
       return { view: 'technique', tab: 'tecnica', depth: b ? 1 : 0, params: { id: b || null } };
+    case 'rutinas': // #/rutinas · #/rutinas/<zona> · #/rutinas/plan
+      return { view: 'routines', tab: 'hoy', depth: b ? 2 : 1, params: { zone: b || null } };
     case 'ajustes':
       return { view: 'settings', tab: 'ajustes', depth: 0, params: {} };
     case 'entrenar': {
