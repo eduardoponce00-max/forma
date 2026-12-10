@@ -1,0 +1,297 @@
+﻿// Forma - catálogo de ejercicios (piloto, 20).
+// Fotos: free-exercise-db (dominio público) -> img/ex/<ID>-0.jpg / -1.jpg.
+// img = [posición inicial de la repetición, posición final del rango].
+// tempo[0]/phase[0] = fase img[0] -> img[1]; tempo[1]/phase[1] = regreso img[1] -> img[0].
+// start.m / start.f = kg sugeridos la 1ª vez (mancuernas: kg por mancuerna; barra: kg totales con barra de 20 kg).
+// step = incremento en kg (0 = peso corporal, no aplica).
+
+export const EXERCISES = [
+  {
+    id: 'leg-press', name: 'Prensa de piernas', equip: 'machine', machine: 'leg-press',
+    img: ['img/ex/Leg_Press-0.jpg', 'img/ex/Leg_Press-1.jpg'],
+    primary: ['quadriceps'], secondary: ['gluteal', 'hamstring'],
+    level: 1, pattern: 'squat', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [3, 1], phase: ['Baja', 'Empuja'],
+    start: { m: 60, f: 40 }, step: 5, bar: false,
+    setup: ['Espalda y cadera pegadas', 'Pies al ancho de hombros'],
+    cues: ['Rodillas siguen a los pies', 'Baja a 90 grados', 'Cadera siempre pegada'],
+    errors: ['Bloquear las rodillas', 'Despegar la cadera'],
+    breath: 'Inhala al bajar, exhala al empujar',
+    camera: 'side', analysis: 'leg-press',
+    voice: 'Pega la espalda y la cadera al respaldo, pies al ancho de hombros. Baja controlado hasta 90 grados y empuja sin bloquear las rodillas.'
+  },
+  {
+    id: 'leg-extension', name: 'Extensión de cuádriceps', equip: 'machine', machine: 'leg-extension',
+    img: ['img/ex/Leg_Extensions-0.jpg', 'img/ex/Leg_Extensions-1.jpg'],
+    primary: ['quadriceps'], secondary: [],
+    level: 1, pattern: 'knee-ext', kind: 'isolation', type: 'reps',
+    reps: [10, 15], sets: 3, rest: 60, tempo: [1, 3], phase: ['Estira', 'Baja'],
+    start: { m: 25, f: 15 }, step: 5, bar: false,
+    setup: ['Rodillas alineadas con el eje', 'Rodillo sobre los tobillos'],
+    cues: ['Estira y aprieta un segundo', 'Baja lento, sin soltar', 'Espalda pegada al respaldo'],
+    errors: ['Lanzar el peso', 'Despegar la cadera'],
+    breath: 'Exhala al estirar',
+    camera: 'side', analysis: 'knee-ext',
+    voice: 'Alinea las rodillas con el eje de la máquina y el rodillo sobre los tobillos. Estira, aprieta un segundo y baja lento sin soltar el peso.'
+  },
+  {
+    id: 'leg-curl', name: 'Curl femoral sentado', equip: 'machine', machine: 'leg-curl',
+    img: ['img/ex/Seated_Leg_Curl-0.jpg', 'img/ex/Seated_Leg_Curl-1.jpg'],
+    primary: ['hamstring'], secondary: ['calves'],
+    level: 1, pattern: 'knee-flex', kind: 'isolation', type: 'reps',
+    reps: [10, 15], sets: 3, rest: 60, tempo: [1, 3], phase: ['Jala', 'Regresa'],
+    start: { m: 25, f: 15 }, step: 5, bar: false,
+    setup: ['Rodillas alineadas con el eje', 'Rodillo sobre los tobillos'],
+    cues: ['Jala los talones abajo', 'Regresa lento y controlado', 'Cadera pegada al asiento'],
+    errors: ['Dar tirones', 'Levantar la cadera'],
+    breath: 'Exhala al jalar',
+    camera: 'side', analysis: 'knee-flex',
+    voice: 'Alinea tus rodillas con el eje y baja el soporte sobre los muslos. Jala los talones hacia abajo y regresa lento, sin tirones.'
+  },
+  {
+    id: 'chest-press', name: 'Press de pecho', equip: 'machine', machine: 'chest-press',
+    img: ['img/ex/Leverage_Chest_Press-0.jpg', 'img/ex/Leverage_Chest_Press-1.jpg'],
+    primary: ['chest'], secondary: ['triceps', 'deltoids'],
+    level: 1, pattern: 'push-h', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [1, 3], phase: ['Empuja', 'Regresa'],
+    start: { m: 20, f: 10 }, step: 5, bar: false,
+    setup: ['Asiento: manijas a nivel pecho', 'Espalda pegada al respaldo'],
+    cues: ['Hombros atrás y abajo', 'Codos a 45 grados', 'Regresa lento, sin soltar'],
+    errors: ['Encoger los hombros', 'Despegar la espalda'],
+    breath: 'Exhala al empujar',
+    camera: 'side', analysis: 'bench',
+    voice: 'Ajusta el asiento para que las manijas queden a la altura del pecho. Hombros atrás, empuja sin bloquear los codos y regresa lento.'
+  },
+  {
+    id: 'lat-pulldown', name: 'Jalón al pecho', equip: 'cable', machine: 'lat-pulldown',
+    img: ['img/ex/Wide-Grip_Lat_Pulldown-0.jpg', 'img/ex/Wide-Grip_Lat_Pulldown-1.jpg'],
+    primary: ['upper-back'], secondary: ['biceps', 'forearm', 'deltoids'],
+    level: 1, pattern: 'pull-v', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [1, 3], phase: ['Jala', 'Sube'],
+    start: { m: 30, f: 20 }, step: 5, bar: false,
+    setup: ['Rodillos firmes sobre los muslos', 'Agarre un poco más ancho'],
+    cues: ['Jala la barra al pecho', 'Codos hacia las caderas', 'Pecho arriba, leve inclinación'],
+    errors: ['Jalar tras la nuca', 'Balancear el torso'],
+    breath: 'Exhala al jalar',
+    camera: 'side', analysis: 'pulldown',
+    voice: 'Fija los rodillos sobre los muslos y agarra la barra más ancho que los hombros. Pecho arriba, jala la barra hacia el pecho llevando los codos a las caderas.'
+  },
+  {
+    id: 'cable-row', name: 'Remo sentado en polea', equip: 'cable', machine: 'cable-row',
+    img: ['img/ex/Seated_Cable_Rows-0.jpg', 'img/ex/Seated_Cable_Rows-1.jpg'],
+    primary: ['upper-back'], secondary: ['biceps', 'lower-back', 'deltoids'],
+    level: 1, pattern: 'pull-h', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [1, 3], phase: ['Jala', 'Regresa'],
+    start: { m: 30, f: 20 }, step: 5, bar: false,
+    setup: ['Pies firmes, rodillas flexionadas', 'Espalda recta, pecho arriba'],
+    cues: ['Jala hacia el ombligo', 'Junta los omóplatos', 'Torso quieto, sin balanceo'],
+    errors: ['Encorvar la espalda', 'Balancear el torso'],
+    breath: 'Exhala al jalar',
+    camera: 'side', analysis: 'row',
+    voice: 'Siéntate con rodillas ligeramente flexionadas y la espalda recta. Jala el agarre hacia el ombligo juntando los omóplatos, sin balancear el torso.'
+  },
+  {
+    id: 'triceps-pushdown', name: 'Tríceps con cuerda', equip: 'cable', machine: 'cable-tower',
+    img: ['img/ex/Triceps_Pushdown_-_Rope_Attachment-0.jpg', 'img/ex/Triceps_Pushdown_-_Rope_Attachment-1.jpg'],
+    primary: ['triceps'], secondary: ['forearm'],
+    level: 1, pattern: 'triceps', kind: 'isolation', type: 'reps',
+    reps: [10, 15], sets: 3, rest: 60, tempo: [1, 3], phase: ['Empuja', 'Sube'],
+    start: { m: 15, f: 10 }, step: 5, bar: false,
+    setup: ['Polea alta, cuerda puesta', 'Codos pegados a las costillas'],
+    cues: ['Codos pegados al cuerpo', 'Estira y abre la cuerda', 'Sube hasta 90 grados'],
+    errors: ['Despegar los codos', 'Inclinarte sobre el peso'],
+    breath: 'Exhala al estirar',
+    camera: 'side', analysis: 'triceps',
+    voice: 'Con la polea alta y la cuerda, pega los codos a las costillas. Estira los brazos abriendo la cuerda y sube lento hasta 90 grados.'
+  },
+  {
+    id: 'back-squat', name: 'Sentadilla con barra', equip: 'barbell', machine: 'squat-rack',
+    img: ['img/ex/Barbell_Squat-0.jpg', 'img/ex/Barbell_Squat-1.jpg'],
+    primary: ['quadriceps', 'gluteal'], secondary: ['hamstring', 'lower-back', 'adductors'],
+    level: 2, pattern: 'squat', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 120, tempo: [3, 1], phase: ['Baja', 'Sube'],
+    start: { m: 30, f: 20 }, step: 5, bar: true,
+    setup: ['Barra a mitad de espalda', 'Pies al ancho de hombros'],
+    cues: ['Pecho arriba, core firme', 'Rodillas siguen a los pies', 'Baja hasta muslos paralelos'],
+    errors: ['Rodillas hacia adentro', 'Redondear la espalda'],
+    breath: 'Inhala al bajar, exhala al subir',
+    camera: 'side', analysis: 'squat',
+    voice: 'Barra sobre la espalda alta, pies al ancho de hombros. Aprieta el abdomen, baja con el pecho arriba y empuja el piso para subir. Usa seguros del rack.'
+  },
+  {
+    id: 'bench-press', name: 'Press de banca', equip: 'barbell', machine: 'bench',
+    img: ['img/ex/Barbell_Bench_Press_-_Medium_Grip-0.jpg', 'img/ex/Barbell_Bench_Press_-_Medium_Grip-1.jpg'],
+    primary: ['chest'], secondary: ['triceps', 'deltoids'],
+    level: 1, pattern: 'push-h', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 120, tempo: [2, 1], phase: ['Baja', 'Empuja'],
+    start: { m: 30, f: 20 }, step: 5, bar: true,
+    setup: ['Ojos bajo la barra', 'Pies firmes, omóplatos juntos'],
+    cues: ['Baja la barra al pecho', 'Codos a 45 grados', 'Muñecas rectas sobre codos'],
+    errors: ['Rebotar en el pecho', 'Despegar la cadera'],
+    breath: 'Inhala al bajar, exhala al empujar',
+    camera: 'side', analysis: 'bench',
+    voice: 'Acuéstate con los ojos bajo la barra, pies firmes y omóplatos juntos. Baja la barra al pecho con codos a 45 grados y empuja. Pide ayuda o usa seguros.'
+  },
+  {
+    id: 'romanian-deadlift', name: 'Peso muerto rumano', equip: 'barbell', machine: null,
+    img: ['img/ex/Romanian_Deadlift-1.jpg', 'img/ex/Romanian_Deadlift-0.jpg'],
+    primary: ['hamstring', 'gluteal'], secondary: ['lower-back', 'forearm', 'trapezius'],
+    level: 2, pattern: 'hinge', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 120, tempo: [3, 1], phase: ['Baja', 'Sube'],
+    start: { m: 30, f: 20 }, step: 5, bar: true,
+    setup: ['Pies al ancho de cadera', 'Barra pegada a los muslos'],
+    cues: ['Cadera hacia atrás', 'Espalda recta, barra pegada', 'Rodillas casi estiradas'],
+    errors: ['Redondear la espalda', 'Alejar la barra'],
+    breath: 'Inhala al bajar, exhala al subir',
+    camera: 'side', analysis: 'hinge',
+    voice: 'Barra pegada a los muslos, rodillas casi estiradas. Lleva la cadera hacia atrás deslizando la barra por las piernas, espalda recta, y sube apretando los glúteos.'
+  },
+  {
+    id: 'barbell-row', name: 'Remo con barra', equip: 'barbell', machine: null,
+    img: ['img/ex/Bent_Over_Barbell_Row-0.jpg', 'img/ex/Bent_Over_Barbell_Row-1.jpg'],
+    primary: ['upper-back'], secondary: ['biceps', 'lower-back', 'deltoids', 'forearm'],
+    level: 2, pattern: 'pull-h', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 120, tempo: [1, 3], phase: ['Jala', 'Baja'],
+    start: { m: 30, f: 20 }, step: 5, bar: true,
+    setup: ['Torso inclinado, espalda recta', 'Rodillas ligeramente flexionadas'],
+    cues: ['Jala la barra al abdomen', 'Codos hacia atrás', 'Torso inmóvil'],
+    errors: ['Redondear la espalda', 'Impulsarte con el torso'],
+    breath: 'Exhala al jalar',
+    camera: 'side', analysis: 'row',
+    voice: 'Inclina el torso con la espalda recta y rodillas flexionadas. Jala la barra hacia el abdomen llevando los codos atrás, sin impulso del torso.'
+  },
+  {
+    id: 'db-shoulder-press', name: 'Press de hombro', equip: 'dumbbell', machine: null,
+    img: ['img/ex/Dumbbell_Shoulder_Press-0.jpg', 'img/ex/Dumbbell_Shoulder_Press-1.jpg'],
+    primary: ['deltoids'], secondary: ['triceps', 'trapezius'],
+    level: 1, pattern: 'push-v', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [1, 3], phase: ['Empuja', 'Baja'],
+    start: { m: 8, f: 4 }, step: 2, bar: false,
+    setup: ['Respaldo recto, pies firmes', 'Mancuernas a la altura de orejas'],
+    cues: ['Empuja arriba sin arquear', 'Abdomen apretado', 'Baja a la altura de orejas'],
+    errors: ['Arquear la espalda', 'Bloquear los codos'],
+    breath: 'Exhala al empujar',
+    camera: 'front', analysis: 'shoulder-press',
+    voice: 'Siéntate con el respaldo recto y las mancuernas a la altura de las orejas. Aprieta el abdomen, empuja hacia arriba sin arquear y baja controlado.'
+  },
+  {
+    id: 'db-curl', name: 'Curl de bíceps', equip: 'dumbbell', machine: null,
+    img: ['img/ex/Dumbbell_Bicep_Curl-0.jpg', 'img/ex/Dumbbell_Bicep_Curl-1.jpg'],
+    primary: ['biceps'], secondary: ['forearm'],
+    level: 1, pattern: 'curl', kind: 'isolation', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 60, tempo: [1, 3], phase: ['Sube', 'Baja'],
+    start: { m: 8, f: 4 }, step: 2, bar: false,
+    setup: ['De pie, pies a la cadera', 'Codos pegados a las costillas'],
+    cues: ['Codos fijos junto al cuerpo', 'Sube sin balancear', 'Baja lento hasta extender'],
+    errors: ['Balancear el cuerpo', 'Mover los codos'],
+    breath: 'Exhala al subir',
+    camera: 'side', analysis: 'curl',
+    voice: 'De pie, codos pegados a las costillas. Sube las mancuernas sin balancearte y baja lento hasta extender el brazo.'
+  },
+  {
+    id: 'lateral-raise', name: 'Elevaciones laterales', equip: 'dumbbell', machine: null,
+    img: ['img/ex/Side_Lateral_Raise-0.jpg', 'img/ex/Side_Lateral_Raise-1.jpg'],
+    primary: ['deltoids'], secondary: ['trapezius'],
+    level: 1, pattern: 'raise', kind: 'isolation', type: 'reps',
+    reps: [12, 15], sets: 3, rest: 60, tempo: [1, 3], phase: ['Sube', 'Baja'],
+    start: { m: 4, f: 2 }, step: 2, bar: false,
+    setup: ['De pie, rodillas suaves', 'Codos ligeramente flexionados'],
+    cues: ['Sube hasta la altura del hombro', 'Codos guían, muñecas abajo', 'Baja lento, sin soltar'],
+    errors: ['Subir con impulso', 'Encoger los hombros'],
+    breath: 'Exhala al subir',
+    camera: 'front', analysis: 'lateral-raise',
+    voice: 'De pie con codos ligeramente flexionados. Sube los brazos a los lados hasta la altura de los hombros, sin impulso, y baja lento.'
+  },
+  {
+    id: 'db-lunge', name: 'Zancadas con mancuernas', equip: 'dumbbell', machine: null,
+    img: ['img/ex/Dumbbell_Lunges-0.jpg', 'img/ex/Dumbbell_Lunges-1.jpg'],
+    primary: ['quadriceps', 'gluteal'], secondary: ['hamstring', 'adductors', 'calves'],
+    level: 1, pattern: 'lunge', kind: 'compound', type: 'reps',
+    reps: [8, 12], sets: 3, rest: 90, tempo: [2, 1], phase: ['Baja', 'Sube'],
+    start: { m: 6, f: 4 }, step: 2, bar: false,
+    setup: ['Paso largo, pies a la cadera', 'Torso erguido, mancuernas a los lados'],
+    cues: ['Baja recto, no hacia adelante', 'Rodilla delantera sobre el tobillo', 'Empuja con el talón'],
+    errors: ['Rodilla hacia adentro', 'Inclinar el torso'],
+    breath: 'Inhala al bajar, exhala al subir',
+    camera: 'side', analysis: 'lunge',
+    voice: 'Da un paso largo con el torso erguido. Baja recto hasta que ambas rodillas lleguen a 90 grados y empuja con el talón delantero para subir.'
+  },
+  {
+    id: 'bodyweight-squat', name: 'Sentadilla libre', equip: 'bodyweight', machine: null,
+    img: ['img/ex/Bodyweight_Squat-0.jpg', 'img/ex/Bodyweight_Squat-1.jpg'],
+    primary: ['quadriceps', 'gluteal'], secondary: ['hamstring', 'adductors', 'calves'],
+    level: 1, pattern: 'squat', kind: 'compound', type: 'reps',
+    reps: [12, 20], sets: 3, rest: 60, tempo: [2, 1], phase: ['Baja', 'Sube'],
+    start: null, step: 0, bar: false,
+    setup: ['Pies al ancho de hombros', 'Puntas un poco hacia afuera'],
+    cues: ['Cadera atrás, pecho arriba', 'Rodillas siguen a los pies', 'Talones pegados al piso'],
+    errors: ['Rodillas hacia adentro', 'Levantar los talones'],
+    breath: 'Inhala al bajar, exhala al subir',
+    camera: 'side', analysis: 'squat',
+    voice: 'Pies al ancho de hombros. Lleva la cadera atrás como si te sentaras, pecho arriba y talones en el piso, y sube empujando el suelo.'
+  },
+  {
+    id: 'pushup', name: 'Lagartijas', equip: 'bodyweight', machine: null,
+    img: ['img/ex/Pushups-0.jpg', 'img/ex/Pushups-1.jpg'],
+    primary: ['chest'], secondary: ['triceps', 'deltoids', 'abs'],
+    level: 1, pattern: 'push-h', kind: 'compound', type: 'reps',
+    reps: [6, 12], sets: 3, rest: 90, tempo: [2, 1], phase: ['Baja', 'Empuja'],
+    start: null, step: 0, bar: false,
+    setup: ['Manos bajo los hombros', 'Cuerpo recto de cabeza a talones'],
+    cues: ['Abdomen y glúteos apretados', 'Codos a 45 grados', 'Pecho casi al piso'],
+    errors: ['Hundir la cadera', 'Abrir los codos'],
+    breath: 'Inhala al bajar, exhala al empujar',
+    camera: 'side', analysis: 'pushup',
+    voice: 'Manos bajo los hombros y el cuerpo recto como tabla. Baja el pecho casi al piso con codos a 45 grados y empuja. Si cuesta, apoya las rodillas.'
+  },
+  {
+    id: 'plank', name: 'Plancha', equip: 'bodyweight', machine: null,
+    // Plank-0 es la transición de rodillas; para no mostrar un movimiento falso se usa la posición de plancha en ambos extremos.
+    img: ['img/ex/Plank-1.jpg', 'img/ex/Plank-1.jpg'],
+    primary: ['abs'], secondary: ['obliques', 'lower-back', 'deltoids', 'gluteal'],
+    level: 1, pattern: 'core', kind: 'isolation', type: 'time',
+    reps: [20, 40], sets: 3, rest: 60, tempo: [2, 2], phase: ['Aguanta', 'Aguanta'],
+    start: null, step: 0, bar: false,
+    setup: ['Codos bajo los hombros', 'Cuerpo recto de cabeza a talones'],
+    cues: ['Aprieta abdomen y glúteos', 'Mira al piso, cuello neutro', 'Respira sin aguantar aire'],
+    errors: ['Hundir la cadera', 'Subir la cadera'],
+    breath: 'Respira lento y constante',
+    camera: 'side', analysis: 'plank',
+    voice: 'Codos bajo los hombros y cuerpo en línea recta. Aprieta abdomen y glúteos, mira al piso y respira lento mientras aguantas.'
+  },
+  {
+    id: 'glute-bridge', name: 'Puente de glúteo', equip: 'bodyweight', machine: null,
+    img: ['img/ex/Butt_Lift_Bridge-0.jpg', 'img/ex/Butt_Lift_Bridge-1.jpg'],
+    primary: ['gluteal'], secondary: ['hamstring', 'lower-back', 'abs'],
+    level: 1, pattern: 'bridge', kind: 'isolation', type: 'reps',
+    reps: [12, 20], sets: 3, rest: 60, tempo: [1, 2], phase: ['Sube', 'Baja'],
+    start: null, step: 0, bar: false,
+    setup: ['Rodillas dobladas, pies planos', 'Talones cerca de los glúteos'],
+    cues: ['Empuja con los talones', 'Sube hasta línea recta', 'Aprieta glúteos arriba'],
+    errors: ['Arquear la espalda baja', 'Empujar con las puntas'],
+    breath: 'Exhala al subir',
+    camera: 'side', analysis: 'bridge',
+    voice: 'Boca arriba con rodillas dobladas y pies planos. Empuja con los talones y sube la cadera hasta formar una línea recta, aprieta los glúteos y baja lento.'
+  },
+  {
+    id: 'assisted-pullup', name: 'Dominada con banda', equip: 'band', machine: 'pullup-bar',
+    img: ['img/ex/Band_Assisted_Pull-Up-0.jpg', 'img/ex/Band_Assisted_Pull-Up-1.jpg'],
+    primary: ['upper-back'], secondary: ['biceps', 'forearm', 'deltoids'],
+    level: 2, pattern: 'pull-v', kind: 'compound', type: 'reps',
+    reps: [5, 8], sets: 3, rest: 120, tempo: [2, 3], phase: ['Sube', 'Baja'],
+    start: null, step: 0, bar: false,
+    setup: ['Banda en la barra, rodilla dentro', 'Agarre más ancho que hombros'],
+    cues: ['Jala los codos hacia abajo', 'Barbilla sobre la barra', 'Baja lento hasta extender'],
+    errors: ['Balancearte con las piernas', 'Bajar de golpe'],
+    breath: 'Exhala al subir',
+    camera: 'side', analysis: 'pullup',
+    voice: 'Cuelga la banda de la barra y apoya la rodilla en ella. Jala los codos hacia abajo hasta pasar la barbilla y baja lento hasta extender los brazos.'
+  }
+];
+
+const BY_ID = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+
+export function getExercise(id) {
+  return BY_ID[id] || null;
+}
+
